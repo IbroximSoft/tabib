@@ -243,6 +243,47 @@ function Narxlar() {
         )}
       </div>
 
+      {/* ---------------- qarovchi narxi, xona turiga qarab ---------------- */}
+      <div className="card">
+        <div className="card-h">
+          <h3>Qarovchi narxi — xona turiga qarab</h3>
+          <span className="sp" />
+          <span className="muted">1 kurs uchun</span>
+        </div>
+        <div className="card-b" style={{ paddingBottom: 4 }}>
+          <div className="muted" style={{ maxWidth: '64ch' }}>
+            <b>0</b> qoldirilsa — yuqoridagi umumiy "Qarovchi kursi" narxi
+            ({som(tMap.qarovchi ? tMap.qarovchi.qiymat : 0)}) ishlatiladi. Faqat
+            boshqacha to'lanadigan turlarga (masalan <b>Premium</b> xonaga)
+            shu yerdan alohida narx qo'ying.
+          </div>
+        </div>
+        {turlar.length === 0 ? (
+          <div className="card-b muted">Xona turlari topilmadi.</div>
+        ) : (
+          <div className="narx-royxat">
+            {turlar.map((t) => (
+              <NarxQator
+                key={t.turi}
+                nomi={t.turi}
+                izoh={`${t.xona_soni} xona · ${t.koyka_soni} koyka${t.xonalar ? ' · ' + t.xonalar : ''}`}
+                qiymat={Number(t.qarovchi_narxi)}
+                ozgartira={damOzgartira}
+                saqla={async (yangi) => {
+                  const { error } = await amal.xonaTuriQarovchiNarx(t.turi, yangi)
+                  if (error) return xatoMatni(error)
+                  bildir(`${t.turi} xonalarida qarovchi narxi ` +
+                    (Number(yangi) === 0
+                      ? 'umumiy narxga qaytarildi.'
+                      : `${son(yangi)} qilib saqlandi.`))
+                  yukla()
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* ---------------- tarix ---------------- */}
       <div className="card">
         <div className="card-h"><h3>Narx oʻzgarishlari</h3></div>

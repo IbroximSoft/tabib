@@ -94,7 +94,10 @@ WITH f(tartib, fayl, bor) AS (
                   WHERE n.nspname='public' AND p.proname='bolim_narxlari_ornatildi')),
     (31, '31_davr_boshi_tuzatish.sql',
          EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-                  WHERE n.nspname='public' AND p.proname='davr_boshi_tuzatildi'))
+                  WHERE n.nspname='public' AND p.proname='davr_boshi_tuzatildi')),
+    (32, '32_qarovchi_xona_narxi.sql',
+         EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname='public' AND p.proname='qarovchi_xona_narxi_ornatildi'))
 )
 SELECT
   fayl AS "fayl",

@@ -365,6 +365,11 @@ export const amal = {
   xonaTuriDamNarx: (turi, narx) =>
     supabase.rpc('xona_turi_dam_narx', { p_turi: turi, p_narx: narx }),
 
+  /* Qarovchi narxi, xona turiga bog'langan (32_qarovchi_xona_narxi.sql).
+     0 = alohida narx yo'q, umumiy (tariflar.qarovchi) ishlatiladi. */
+  xonaTuriQarovchiNarx: (turi, narx) =>
+    supabase.rpc('xona_turi_qarovchi_narx', { p_turi: turi, p_narx: narx }),
+
   /* Bo'lim narxlari — bemor narxi bo'limga qarab (30_bolim_narxlari.sql) */
   bolimQosh: (nomi, jins) =>
     supabase.rpc('bolim_qosh', { p_nomi: nomi, p_jins: jins }),
