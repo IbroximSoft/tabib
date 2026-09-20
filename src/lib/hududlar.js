@@ -1,120 +1,154 @@
 /* ============================================================
-   HUDUDLAR — Oʻzbekiston viloyatlari va tumanlari, bemorni
-   roʻyxatga olishda manzil tanlash uchun.
+   HUDUDLAR — Oʻzbekiston viloyatlari, tumanlari va shaharlari.
+   Bemorni roʻyxatga olishda manzil tanlash uchun.
 
    Bemor chet el fuqarosi boʻlsa, shu joyda viloyat oʻrniga
    MDH (SNG) davlatlari roʻyxati koʻrsatiladi — Sozlamalar.jsx
    yoki bemor_qabul() ga tegilmaydi, faqat shu forma ichida
    ishlatiladi.
+
+   ROʻYXATGA NIMA KIRADI
+     · barcha tumanlar;
+     · viloyatga (respublikaga) boʻysunuvchi shaharlar —
+       "... shahri" deb yoziladi.
+     Nomi bir xil boʻlganda ikkalasi ham chiqadi, chunki bu
+     ikki xil joy: masalan "Fargʻona tumani" va "Fargʻona shahri",
+     "Buxoro tumani" va "Buxoro shahri".
+
+     Tumanga boʻysunuvchi kichik shaharlar (Qorasuv, Poytugʻ,
+     Gʻazalkent kabi) roʻyxatda yoʻq — ular oʻz tumani ostida
+     turadi, aniq joyi esa "Mahalla" va "Koʻcha" maydonlarida
+     yoziladi.
+
+     Ikkita istisno — Namangan shahri ichidagi Davlatobod va
+     Yangi Namangan tumanlari roʻyxatda bor: bemorlar oʻzini
+     aynan shunday ataydi. Rasmiy hisobda ular viloyat emas,
+     Namangan shahri tarkibida.
+
+   JAMI: 177 ta tuman, 31 ta shahar, 14 ta hudud.
+   Manba: en.wikipedia.org (Districts of Uzbekistan va viloyat
+   sahifalari), gov.uz viloyat portallari, viloyat statistika
+   boshqarmalari. 2026-yil sentabr holatiga.
    ============================================================ */
 
 export const VILOYATLAR = [
   {
     nomi: 'Qoraqalpogʻiston Respublikasi',
     tumanlar: [
-      'Amudaryo', 'Beruniy', 'Bozatov', 'Shimbay', 'Ellikqala', 'Kegeyli',
-      'Moynoq', 'Nukus tumani', 'Nukus shahri', 'Qanlikoʻl', 'Qoʻngʻirot', 'Qoraoʻzak',
-      'Shumanay', 'Taqiyatosh', 'Taxtakoʻpir', 'Toʻrtkoʻl', 'Xoʻjayli'
+      'Amudaryo', 'Beruniy', 'Boʻzatov', 'Chimboy', 'Ellikqalʼa', 'Kegeyli',
+      'Moʻynoq', 'Nukus tumani', 'Nukus shahri', 'Qanlikoʻl', 'Qoʻngʻirot',
+      'Qoraoʻzak', 'Shumanay', 'Taxiatosh', 'Taxtakoʻpir', 'Toʻrtkoʻl',
+      'Xoʻjayli'
     ]
   },
   {
     nomi: 'Andijon viloyati',
     tumanlar: [
-      'Andijon tumani', 'Andijon shahri', 'Asaka', 'Baliqchi', 'Boʻston', 'Buloqboshi',
-      'Izboskan', 'Jalaquduq', 'Xoʻjaobod', 'Qoʻrgʻontepa', 'Marhamat',
-      'Oltinkoʻl', 'Paxtaobod', 'Shahrixon', 'Ulugʻnor'
+      'Andijon tumani', 'Andijon shahri', 'Asaka', 'Baliqchi', 'Boʻston',
+      'Buloqboshi', 'Izboskan', 'Jalaquduq', 'Marhamat', 'Oltinkoʻl',
+      'Paxtaobod', 'Qoʻrgʻontepa', 'Shahrixon', 'Ulugʻnor', 'Xoʻjaobod',
+      'Xonobod shahri'
     ]
   },
   {
     nomi: 'Buxoro viloyati',
     tumanlar: [
-      'Olot', 'Buxoro tumani', 'Buxoro shahri', 'Gʻijduvon', 'Jondor', 'Kogon', 'Qorakoʻl',
-      'Qorovulbozor', 'Peshku', 'Romitan', 'Shofirkon', 'Vobkent'
+      'Buxoro tumani', 'Buxoro shahri', 'Gʻijduvon', 'Jondor',
+      'Kogon tumani', 'Kogon shahri', 'Olot', 'Peshku', 'Qorakoʻl',
+      'Qorovulbozor', 'Romitan', 'Shofirkon', 'Vobkent'
     ]
   },
   {
     nomi: 'Fargʻona viloyati',
     tumanlar: [
-      'Oltiariq', 'Bagʻdod', 'Beshariq', 'Buvayda', 'Dangʻara',
-      'Fargʻona tumani', 'Fargʻona shahri', 'Furqat', 'Qoʻshtepa', 'Quva', 'Rishton',
-      'Soʻx', 'Toshloq', 'Uchkoʻprik', 'Oʻzbekiston', 'Yozyovon'
+      'Bagʻdod', 'Beshariq', 'Buvayda', 'Dangʻara', 'Fargʻona tumani',
+      'Fargʻona shahri', 'Furqat', 'Margʻilon shahri', 'Oltiariq',
+      'Oʻzbekiston', 'Qoʻqon shahri', 'Qoʻshtepa', 'Quva', 'Quvasoy shahri',
+      'Rishton', 'Soʻx', 'Toshloq', 'Uchkoʻprik', 'Yozyovon'
     ]
   },
   {
     nomi: 'Jizzax viloyati',
     tumanlar: [
       'Arnasoy', 'Baxmal', 'Doʻstlik', 'Forish', 'Gʻallaorol',
-      'Sharof Rashidov', 'Mirzachoʻl', 'Paxtakor', 'Yangiobod', 'Zomin',
-      'Zafarobod', 'Zarbdor', 'Jizzax shahri'
-    ]
-  },
-  {
-    nomi: 'Xorazm viloyati',
-    tumanlar: [
-      'Bogʻot', 'Gurlan', 'Qoʻshkoʻpir', 'Urganch tumani', 'Urganch shahri', 'Hazorasp',
-      'Xonqa', 'Xiva', 'Shovot', 'Yangibozor', 'Yangiariq', 'Tuproqqalʼa'
+      'Jizzax shahri', 'Mirzachoʻl', 'Paxtakor', 'Sharof Rashidov',
+      'Yangiobod', 'Zafarobod', 'Zarbdor', 'Zomin'
     ]
   },
   {
     nomi: 'Namangan viloyati',
     tumanlar: [
-      'Chortoq', 'Chust', 'Kosonsoy', 'Mingbuloq', 'Namangan tumani', 'Namangan shahri',
-      'Norin', 'Pop', 'Toʻraqoʻrgʻon', 'Uchqoʻrgʻon', 'Uychi',
-      'Yangiqoʻrgʻon', 'Yangi Namangan'
+      'Chortoq', 'Chust', 'Davlatobod', 'Kosonsoy', 'Mingbuloq',
+      'Namangan tumani', 'Namangan shahri', 'Norin', 'Pop', 'Toʻraqoʻrgʻon',
+      'Uchqoʻrgʻon', 'Uychi', 'Yangi Namangan', 'Yangiqoʻrgʻon'
     ]
   },
   {
     nomi: 'Navoiy viloyati',
     tumanlar: [
-      'Konimex', 'Qiziltepa', 'Xatirchi', 'Navbahor', 'Karmana',
-      'Nurota', 'Tomdi', 'Uchquduq', 'Navoiy shahri'
+      'Gʻozgʻon shahri', 'Karmana', 'Konimex', 'Navbahor', 'Navoiy shahri',
+      'Nurota', 'Qiziltepa', 'Tomdi', 'Uchquduq', 'Xatirchi',
+      'Zarafshon shahri'
     ]
   },
   {
     nomi: 'Qashqadaryo viloyati',
     tumanlar: [
-      'Chiroqchi', 'Dehqonobod', 'Gʻuzor', 'Qamashi', 'Qarshi tumani', 'Qarshi shahri',
-      'Koson', 'Kasbi', 'Kitob', 'Koʻkdala', 'Mirishkor', 'Muborak',
-      'Nishon', 'Shahrisabz', 'Yakkabogʻ'
+      'Chiroqchi', 'Dehqonobod', 'Gʻuzor', 'Kasbi', 'Kitob', 'Koʻkdala',
+      'Koson', 'Mirishkor', 'Muborak', 'Nishon', 'Qamashi', 'Qarshi tumani',
+      'Qarshi shahri', 'Shahrisabz tumani', 'Shahrisabz shahri', 'Yakkabogʻ'
     ]
   },
   {
     nomi: 'Samarqand viloyati',
     tumanlar: [
-      'Bulungʻur', 'Ishtixon', 'Jomboy', 'Kattaqoʻrgʻon', 'Qoʻshrabot',
-      'Narpay', 'Nurobod', 'Oqdaryo', 'Paxtachi', 'Payariq',
-      'Pastdargʻom', 'Samarqand tumani', 'Samarqand shahri', 'Toyloq', 'Urgut'
+      'Bulungʻur', 'Ishtixon', 'Jomboy', 'Kattaqoʻrgʻon tumani',
+      'Kattaqoʻrgʻon shahri', 'Narpay', 'Nurobod', 'Oqdaryo', 'Pastdargʻom',
+      'Paxtachi', 'Payariq', 'Qoʻshrabot', 'Samarqand tumani',
+      'Samarqand shahri', 'Toyloq', 'Urgut'
     ]
   },
   {
     nomi: 'Sirdaryo viloyati',
     tumanlar: [
-      'Oqoltin', 'Boyovut', 'Guliston shahri', 'Xovos', 'Mirzaobod',
-      'Sardoba', 'Sayxunobod', 'Sirdaryo tumani'
+      'Boyovut', 'Guliston tumani', 'Guliston shahri', 'Mirzaobod',
+      'Oqoltin', 'Sardoba', 'Sayxunobod', 'Shirin shahri', 'Sirdaryo',
+      'Xovos', 'Yangiyer shahri'
     ]
   },
   {
     nomi: 'Surxondaryo viloyati',
     tumanlar: [
-      'Angor', 'Bandixon', 'Boysun', 'Denov', 'Jarqoʻrgʻon', 'Qiziriq',
-      'Qumqoʻrgʻon', 'Muzrabot', 'Oltinsoy', 'Sariosiyo', 'Sherobod',
+      'Angor', 'Bandixon', 'Boysun', 'Denov', 'Jarqoʻrgʻon', 'Muzrabot',
+      'Oltinsoy', 'Qiziriq', 'Qumqoʻrgʻon', 'Sariosiyo', 'Sherobod',
       'Shoʻrchi', 'Termiz tumani', 'Termiz shahri', 'Uzun'
     ]
   },
   {
     nomi: 'Toshkent viloyati',
     tumanlar: [
-      'Bekobod', 'Boʻstonliq', 'Boʻka', 'Chinoz', 'Qibray', 'Ohangaron',
-      'Oqqoʻrgʻon', 'Parkent', 'Piskent', 'Quyichirchiq', 'Zangiota',
-      'Oʻrtachirchiq', 'Yangiyoʻl', 'Yuqorichirchiq', 'Toshkent tumani'
+      'Angren shahri', 'Bekobod tumani', 'Bekobod shahri', 'Boʻka',
+      'Boʻstonliq', 'Chinoz', 'Chirchiq shahri', 'Nurafshon shahri',
+      'Ohangaron tumani', 'Ohangaron shahri', 'Olmaliq shahri',
+      'Oqqoʻrgʻon', 'Oʻrtachirchiq', 'Parkent', 'Piskent', 'Qibray',
+      'Quyichirchiq', 'Toshkent tumani', 'Yangiyoʻl tumani',
+      'Yangiyoʻl shahri', 'Yuqorichirchiq', 'Zangiota'
+    ]
+  },
+  {
+    nomi: 'Xorazm viloyati',
+    tumanlar: [
+      'Bogʻot', 'Gurlan', 'Hazorasp', 'Qoʻshkoʻpir', 'Shovot',
+      'Tuproqqalʼa', 'Urganch tumani', 'Urganch shahri', 'Xiva tumani',
+      'Xiva shahri', 'Xonqa', 'Yangiariq', 'Yangibozor'
     ]
   },
   {
     nomi: 'Toshkent shahri',
     tumanlar: [
-      'Bektemir', 'Chilonzor', 'Yashnobod', 'Mirobod', 'Mirzo Ulugʻbek',
-      'Sergeli', 'Shayxontohur', 'Olmazor', 'Uchtepa', 'Yakkasaroy',
-      'Yunusobod', 'Yangihayot'
+      'Bektemir', 'Chilonzor', 'Mirobod', 'Mirzo Ulugʻbek', 'Olmazor',
+      'Sergeli', 'Shayxontohur', 'Uchtepa', 'Yakkasaroy', 'Yangihayot',
+      'Yashnobod', 'Yunusobod'
     ]
   }
 ]

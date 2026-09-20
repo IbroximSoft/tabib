@@ -346,9 +346,20 @@ export const amal = {
   bemorniQarovchiga: (yotqizishId) =>
     supabase.rpc('bemorni_qarovchiga', { p_yotqizish: yotqizishId }),
 
-  /* Davolanish <-> Dam olish holatini almashtirish (28_dam_olish.sql) */
-  holatOzgartir: (yotqizishId, yangiHolat) =>
-    supabase.rpc('holat_ozgartir', { p_yotqizish: yotqizishId, p_yangi_holat: yangiHolat }),
+  /* Davolanish <-> Dam olish holatini almashtirish
+     (28_dam_olish.sql, sanalar — 33_dam_muddati_va_kurs.sql).
+       sana   — yangi bosqich qaysi kundan boshlanadi (boʻsh = bugun)
+       tugash — dam olish rejadagi tugash sanasi
+       reja   — yangi kursning rejadagi chiqish sanasi
+     Berilmagan maydon umuman yuborilmaydi — bazadagi DEFAULT ishlaydi. */
+  holatOzgartir: (yotqizishId, yangiHolat, opt = {}) =>
+    supabase.rpc('holat_ozgartir', {
+      p_yotqizish: yotqizishId,
+      p_yangi_holat: yangiHolat,
+      ...(opt.sana   ? { p_sana: opt.sana }     : {}),
+      ...(opt.tugash ? { p_tugash: opt.tugash } : {}),
+      ...(opt.reja   ? { p_reja: opt.reja }     : {})
+    }),
 
   /* Narxlar — super_admin va buxgalter (09_narx_va_telefon.sql).
      Har bir o'zgarish narx_tarixi ga yoziladi. */

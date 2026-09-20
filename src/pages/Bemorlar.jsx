@@ -27,6 +27,19 @@ const qoshKun = (s, n) => {
      +(N-1) kun bo'lib chiqadi. */
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
+/* Tugʻilgan sanadan yoshni hisoblaydi — forma yoshni oʻzi toʻldirishi
+   uchun. Bazadagi bemor_yoshi() ham aynan shunday sanaydi (tugʻilgan
+   kun kelmagan boʻlsa yosh bir kam), ikkalasi bir xil chiqsin. */
+const yoshHisobla = (s) => {
+  if (!s) return null
+  const d = new Date(s + 'T00:00:00')
+  if (isNaN(d)) return null
+  const b = new Date()
+  let y = b.getFullYear() - d.getFullYear()
+  const oy = b.getMonth() - d.getMonth()
+  if (oy < 0 || (oy === 0 && b.getDate() < d.getDate())) y--
+  return y >= 0 && y <= 120 ? y : null
+}
 const faqatRaqam = (s) => String(s || '').replace(/\D/g, '')
 /* PostgREST filtriga tushadigan belgilarni tozalaymiz */
 const tozala = (s) => s.replace(/[(),*"\\]/g, ' ').trim()
@@ -312,7 +325,7 @@ export default function Bemorlar() {
       )}
       {modal?.tur === 'karta' && (
         <BemorKarta
-          y={modal.yozuv} rol={rol} can={can}
+          y={modal.yozuv} rol={rol} can={can} kursKun={ref.kursKun}
           ochish={(tur, extra) => setModal({ tur, yozuv: modal.yozuv, ...extra })}
           yop={() => setModal(null)} tugadi={yopVaYangila} yangila={yangila}
         />
@@ -423,7 +436,10 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
   const hQosh = (roli) => setHamrohlar((s) => [...s, {
     kalit: Date.now() + Math.random(),
     roli, familiya: v.familiya, ism: '', jins: roli === 'qarovchi' ? 'ayol' : 'erkak',
-    yosh: '', koyka_id: ''
+    /* Fuqaroligi bemordan MUSTAQIL: chet ellik bemorning qarovchisi
+       oʻzbekistonlik boʻlishi (va aksincha) mumkin. Boshida bemor
+       bilan bir xil qilib qoʻyiladi, keyin oʻzgartiriladi. */
+    yosh: '', chet_el: v.chet_el, koyka_id: ''
   }])
   const hOchir = (kalit) => setHamrohlar((s) => s.filter((h) => h.kalit !== kalit))
   const hSet = (kalit, k, x) =>
@@ -563,7 +579,9 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
         jins: h.jins,
         yosh: Number(h.yosh),
         telefon: v.telefon.trim(),
-        chet_el: v.chet_el,
+        /* chet el qarovchiga ham qoʻshimcha narx qoʻshiladi
+           (33_dam_muddati_va_kurs.sql) */
+        chet_el: !!h.chet_el,
         koyka_id: h.koyka_id ? Number(h.koyka_id) : null
       }))
     })
@@ -659,7 +677,9 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
           <label htmlFor="yosh">Yoshi</label>
           <input id="yosh" type="number" min="0" max="120" value={v.yosh}
             onChange={(e) => set('yosh', e.target.value)} placeholder="45" />
-          <div className="hint">Tarif yoshga qarab hisoblanadi.</div>
+          <div className="hint">
+            Tarif yoshga qarab hisoblanadi. Tugʻilgan sana kiritilsa oʻzi toʻladi.
+          </div>
         </div>
 
         <div className="field full">
@@ -737,8 +757,16 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
         </div>
         <div className="field">
           <label htmlFor="tugsana">Tugʻilgan sanasi</label>
-          <input id="tugsana" type="date" value={v.tugilgan_sana}
-            onChange={(e) => set('tugilgan_sana', e.target.value)} />
+          <input id="tugsana" type="date" value={v.tugilgan_sana} max={bugun()}
+            onChange={(e) => {
+              /* Sana kiritilishi bilan yoshi ham toʻladi — registrator
+                 uni ikkinchi marta yozib oʻtirmaydi. Sana tozalansa
+                 yozilgan yosh joyida qolaveradi (tarif shunga bogʻliq). */
+              const kun = e.target.value
+              const y = yoshHisobla(kun)
+              setV((p) => ({ ...p, tugilgan_sana: kun, yosh: y != null ? String(y) : p.yosh }))
+            }} />
+          <div className="hint">Kiritilsa yoshi oʻzi hisoblanadi.</div>
         </div>
 
         <div className="field">
@@ -877,6 +905,15 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
                 <input type="number" min="0" max="120" value={h.yosh}
                   onChange={(e) => hSet(h.kalit, 'yosh', e.target.value)} />
               </div>
+              <div className="field">
+                <label>Fuqaroligi</label>
+                <select value={h.chet_el ? '1' : '0'}
+                  onChange={(e) => hSet(h.kalit, 'chet_el', e.target.value === '1')}>
+                  <option value="0">Oʻzbekiston</option>
+                  <option value="1">Chet el fuqarosi</option>
+                </select>
+                <div className="hint">Chet el boʻlsa narxga qoʻshimcha qoʻshiladi.</div>
+              </div>
               <div className="field full">
                 <label>Xona va koyka</label>
                 <select value={h.koyka_id} onChange={(e) => hSet(h.kalit, 'koyka_id', e.target.value)}>
@@ -907,7 +944,7 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
 /* ============================================================
    BEMOR KARTASI
    ============================================================ */
-function BemorKarta({ y, rol, can, ochish, yop, tugadi, yangila }) {
+function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
   const [xato, setXato] = useState('')
   const [band, setBand] = useState(false)
 
@@ -915,6 +952,11 @@ function BemorKarta({ y, rol, can, ochish, yop, tugadi, yangila }) {
   const [aylantir, setAylantir] = useState(false)
   const [qarovchigaAylantir, setQarovchigaAylantir] = useState(false)
   const [damBand, setDamBand] = useState(false)
+  /* Dam olish / yangi kurs oynasi: null | 'dam' | 'kurs' */
+  const [damPanel, setDamPanel] = useState(null)
+  const [damSana, setDamSana] = useState(bugun())
+  const [damTugash, setDamTugash] = useState(qoshKun(bugun(), 2))
+  const [kursReja, setKursReja] = useState('')
   const [tab, setTab] = useState('malumot')
   /* karta qaysi varagʻi koʻrsatilyapti/chiqarilyapti: 'tash' yoki 'ich' */
   const [tomon, setTomon] = useState('tash')
@@ -988,15 +1030,22 @@ function BemorKarta({ y, rol, can, ochish, yop, tugadi, yangila }) {
 
   /* DAVOLANISH <-> DAM OLISH — joriy bosqich muzlaydi (qarz bo'lsa
      xatolik chiqadi, avval to'lov qabul qilish kerak), yangi bosqich
-     bugundan boshlanadi (28_dam_olish.sql). */
-  async function holatniOzgartir(yangiHolat) {
+     berilgan sanadan boshlanadi (33_dam_muddati_va_kurs.sql).
+       opt.sana   — yangi bosqich qaysi kundan
+       opt.tugash — dam olish rejadagi tugashi
+       opt.reja   — yangi kursning rejadagi chiqish sanasi */
+  async function holatniOzgartir(yangiHolat, opt = {}) {
     setXato(''); setDamBand(true)
-    const { data, error } = await amal.holatOzgartir(y.yotqizish_id, yangiHolat)
+    const { data, error } = await amal.holatOzgartir(y.yotqizish_id, yangiHolat, opt)
     setDamBand(false)
     if (error) return setXato(xatoMatni(error))
+    setDamPanel(null)
     const r = (data || [])[0]
+    const nima = yangiHolat === 'dam_olish'
+      ? (r?.dam_tugash ? `dam olmoqda — ${sana(r.dam_tugash)} gacha` : 'dam olmoqda')
+      : `${r?.kurs_raqam || ''}-kurs boshlandi`
     tugadi(r
-      ? `${y.fish}: ${r.yakunlangan_kun} kunlik oldingi bosqich ${som(r.yakunlangan_summa)} qilib hisoblandi. Endi: ${yangiHolat === 'dam_olish' ? 'dam olmoqda' : 'davolanmoqda'}.`
+      ? `${y.fish}: ${r.yakunlangan_kun} kunlik oldingi bosqich ${som(r.yakunlangan_summa)} qilib hisoblandi. Endi: ${nima}.`
       : `${y.fish} holati oʻzgartirildi.`)
   }
 
@@ -1262,23 +1311,119 @@ function BemorKarta({ y, rol, can, ochish, yop, tugadi, yangila }) {
         )
       )}
 
-      {/* DAVOLANISH <-> DAM OLISH (28_dam_olish.sql). Faqat asosiy
-          bemorga, xonada yotganida. Qarz bo'lsa baza o'zi rad qiladi —
-          xato xabarida "avval to'lovni qabul qiling" deb chiqadi. */}
+      {/* DAVOLANISH <-> DAM OLISH (28_dam_olish.sql + 33_dam_muddati_va_kurs.sql).
+          Faqat asosiy bemorga, xonada yotganida. Qarz bo'lsa baza o'zi rad
+          qiladi — xato xabarida "avval to'lovni qabul qiling" deb chiqadi.
+          Bemorni CHIQARMASDAN keyingi kurs shu yerdan boshlanadi. */}
       {faol && y.roli === 'bemor' && y.xonada && can('dam_olish') && (
         <div className="alert info" style={{ marginTop: 14, display: 'block' }}>
-          <b>{y.holat_turi === 'dam_olish' ? 'Bemor hozir dam olmoqda' : 'Bemor hozir davolanmoqda'}</b>
+          <b>
+            {y.holat_turi === 'dam_olish'
+              ? 'Bemor hozir dam olmoqda'
+              : `Bemor hozir davolanmoqda${y.kurs_raqam > 1 ? ` — ${y.kurs_raqam}-kurs` : ''}`}
+          </b>
           <p className="muted" style={{ margin: '4px 0 10px' }}>
             {y.holat_turi === 'dam_olish'
-              ? 'Dam olish kunlik narx boʻyicha hisoblanmoqda. Davolanishni davom ettirsa — bu YANGI KURS boʻladi va toʻliq kurs narxi yoziladi.'
+              ? <>Dam olish kunlik narx boʻyicha hisoblanmoqda
+                  {y.davr_boshi && <> — {sana(y.davr_boshi)} dan</>}
+                  {y.dam_tugash && <>, rejada {sana(y.dam_tugash)} gacha</>}.
+                  Davolanishni davom ettirsa — bu <b>yangi kurs</b> boʻladi.</>
               : 'Davolanishni toʻxtatib, shu xonada dam olishga oʻtkazish mumkin — narx kunlik (xona turiga qarab) hisoblanadi.'}
           </p>
-          <button className="btn pri sm" disabled={damBand}
-            onClick={() => holatniOzgartir(y.holat_turi === 'dam_olish' ? 'davolanish' : 'dam_olish')}>
-            {damBand ? '…' : y.holat_turi === 'dam_olish'
-              ? 'Davolanishni boshlash (yangi kurs)'
-              : 'Dam olishga oʻtkazish'}
-          </button>
+
+          {damPanel === null && (
+            <button className="btn pri sm" disabled={damBand}
+              onClick={() => {
+                setXato('')
+                setDamSana(bugun())
+                setDamTugash(qoshKun(bugun(), 2))
+                setKursReja(qoshKun(bugun(), kursKun || 10))
+                setDamPanel(y.holat_turi === 'dam_olish' ? 'kurs' : 'dam')
+              }}>
+              {y.holat_turi === 'dam_olish'
+                ? 'Dam olishni yakunlab, keyingi kursni boshlash'
+                : 'Dam olishga oʻtkazish'}
+            </button>
+          )}
+
+          {/* ---- DAM OLISHGA: qachondan va qachongacha ---- */}
+          {damPanel === 'dam' && (
+            <div className="tolov-forma">
+              <div className="grid2">
+                <div className="field">
+                  <label htmlFor="dam-b">Dam olish qaysi kundan</label>
+                  <input id="dam-b" type="date" value={damSana} max={bugun()}
+                    min={y.davr_boshi || undefined}
+                    onChange={(e) => setDamSana(e.target.value)} />
+                  <div className="hint">Shu kungacha davolanish hisoblanadi.</div>
+                </div>
+                <div className="field">
+                  <label htmlFor="dam-t">Qachongacha (reja)</label>
+                  <input id="dam-t" type="date" value={damTugash} min={damSana}
+                    onChange={(e) => setDamTugash(e.target.value)} />
+                  <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    {[2, 3, 5, 7].map((n) => (
+                      <button key={n} className="btn sm"
+                        onClick={() => setDamTugash(qoshKun(damSana, n - 1))}>
+                        +{n} kun
+                      </button>
+                    ))}
+                  </div>
+                  <div className="hint">
+                    Shu kuni bosh sahifada ogohlantirish chiqadi.
+                  </div>
+                </div>
+              </div>
+              <div className="row" style={{ gap: 8, marginTop: 10 }}>
+                <button className="btn pri sm" disabled={damBand}
+                  onClick={() => holatniOzgartir('dam_olish', { sana: damSana, tugash: damTugash })}>
+                  {damBand ? '…' : 'Dam olishga oʻtkazish'}
+                </button>
+                <button className="btn sm" disabled={damBand}
+                  onClick={() => setDamPanel(null)}>Bekor qilish</button>
+              </div>
+            </div>
+          )}
+
+          {/* ---- YANGI KURS: boshlanish va chiqish sanasi ---- */}
+          {damPanel === 'kurs' && (
+            <div className="tolov-forma">
+              <div className="grid2">
+                <div className="field">
+                  <label htmlFor="krs-b">Yangi kurs qaysi kundan</label>
+                  <input id="krs-b" type="date" value={damSana} max={bugun()}
+                    min={y.davr_boshi || undefined}
+                    onChange={(e) => setDamSana(e.target.value)} />
+                  <div className="hint">Shu kungacha dam olish hisoblanadi.</div>
+                </div>
+                <div className="field">
+                  <label htmlFor="krs-r">Rejadagi chiqish sanasi</label>
+                  <input id="krs-r" type="date" value={kursReja} min={qoshKun(damSana, 1)}
+                    onChange={(e) => setKursReja(e.target.value)} />
+                  <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    {[7, 10, 14].map((n) => (
+                      <button key={n} className="btn sm"
+                        onClick={() => setKursReja(qoshKun(damSana, n))}>
+                        +{n} kun
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <p className="muted" style={{ margin: '8px 0 0' }}>
+                Bemor chiqarilmaydi — {(Number(y.kurs_raqam) || 1) + 1}-kurs shu
+                yozuvning oʻzida boshlanadi va toʻliq kurs narxi yoziladi.
+              </p>
+              <div className="row" style={{ gap: 8, marginTop: 10 }}>
+                <button className="btn pri sm" disabled={damBand}
+                  onClick={() => holatniOzgartir('davolanish', { sana: damSana, reja: kursReja })}>
+                  {damBand ? '…' : `${(Number(y.kurs_raqam) || 1) + 1}-kursni boshlash`}
+                </button>
+                <button className="btn sm" disabled={damBand}
+                  onClick={() => setDamPanel(null)}>Bekor qilish</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1519,6 +1664,10 @@ function HamrohQosh({ y, boshJoylar, boshRoli, yop, tugadi }) {
   const [ism, setIsm] = useState('')
   const [jins, setJins] = useState(boshR === 'qarovchi' ? 'ayol' : 'erkak')
   const [yosh, setYosh] = useState('')
+  /* Fuqaroligi bemordan mustaqil — chet ellik bemorning qarovchisi
+     oʻzbekistonlik boʻlishi (va aksincha) mumkin. Boshida bemor
+     bilan bir xil. Chet el boʻlsa narxga qoʻshimcha qoʻshiladi. */
+  const [chetEl, setChetEl] = useState(!!y.chet_el)
   const [koykaId, setKoykaId] = useState('')
   const [kirish, setKirish] = useState(bugun())
   const [rejaChiqish, setRejaChiqish] = useState(y.reja_chiqish || qoshKun(bugun(), 3))
@@ -1542,7 +1691,7 @@ function HamrohQosh({ y, boshJoylar, boshRoli, yop, tugadi }) {
     setXato(''); setBand(true)
     const { error } = await amal.bemorJoylashtir({
       familiya: familiya.trim(), ism: ism.trim(), jins,
-      telefon: y.telefon || '', yosh: Number(yosh), chet_el: y.chet_el,
+      telefon: y.telefon || '', yosh: Number(yosh), chet_el: chetEl,
       roli, koyka_id: Number(koykaId),
       kirish, reja_chiqish: rejaChiqish,
       oldindan: 0, asosiy: y.yotqizish_id, bemor_id: null
@@ -1594,6 +1743,16 @@ function HamrohQosh({ y, boshJoylar, boshRoli, yop, tugadi }) {
           <label htmlFor="hqyosh">Yoshi</label>
           <input id="hqyosh" type="number" min="0" max="120" value={yosh}
             onChange={(e) => setYosh(e.target.value)} />
+        </div>
+
+        <div className="field">
+          <label htmlFor="hqchet">Fuqaroligi</label>
+          <select id="hqchet" value={chetEl ? '1' : '0'}
+            onChange={(e) => setChetEl(e.target.value === '1')}>
+            <option value="0">Oʻzbekiston</option>
+            <option value="1">Chet el fuqarosi</option>
+          </select>
+          <div className="hint">Chet el boʻlsa narxga qoʻshimcha qoʻshiladi.</div>
         </div>
 
         <div className="field">

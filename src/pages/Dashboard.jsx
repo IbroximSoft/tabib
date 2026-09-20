@@ -126,6 +126,11 @@ function Toliq() {
           ochish={(r) => nav('/bemorlar', { state: { qidir: r.telefon || r.fish } })} />
       )}
 
+      {(can('chiqar') || can('pul')) && (
+        <DamTugaydi royxat={yotganlar} pul={can('pul')}
+          ochish={(r) => nav('/bemorlar', { state: { qidir: r.telefon || r.fish } })} />
+      )}
+
       <BugunKeladi bronlar={bronlar} can={can}
         qabul={(b) => nav('/bemorlar', { state: { bron: b } })} />
 
@@ -290,6 +295,10 @@ function Kassa() {
 
       {/* ---------------- bugun/ertaga ketadiganlar ---------------- */}
       <BugunKetadi royxat={yotganlar} pul
+        ochish={(r) => nav('/bemorlar', { state: { qidir: r.telefon || r.fish } })} />
+
+      {/* ---------------- dam olishi tugaydiganlar ---------------- */}
+      <DamTugaydi royxat={yotganlar} pul
         ochish={(r) => nav('/bemorlar', { state: { qidir: r.telefon || r.fish } })} />
 
       {/* ---------------- qarzdorlar (bosilganda) ---------------- */}
@@ -509,6 +518,96 @@ function BugunKetadi({ royxat, pul, ochish }) {
         'hisob-kitobni yopib, chiqarib yuboring.')}
       {blok('ertaga', 'Ertaga ketadi',
         'bugundan tayyorlab qoʻying — qarzi boʻlsa aytib qoʻyiladi.')}
+    </div>
+  )
+}
+
+/* ============================================================
+   DAM OLISH MUDDATI TUGAYDIGANLAR
+
+   "Ketadigan bemorlar" kartasining aynan oʻxshashi, faqat
+   chiqish sanasi emas — dam olishning rejadagi tugash sanasi
+   boʻyicha (33_dam_muddati_va_kurs.sql). Oʻsha kuni kassir
+   bemordan soʻrab, yo keyingi kursni boshlaydi, yo chiqaradi.
+   Muddati oʻtib ketganlar ham shu yerda: ular kunlik dam
+   olish narxida hisoblanib turibdi.
+   ============================================================ */
+function DamTugaydi({ royxat, pul, ochish }) {
+  const b = bugunSana()
+  const e = kunQosh(b, 1)
+
+  const tanla = (r) => {
+    if (r.holat !== 'yotmoqda' || r.holat_turi !== 'dam_olish') return null
+    const s = r.dam_tugash
+    if (!s) return null
+    if (s < b) return 'otgan'
+    if (s === b) return 'bugun'
+    if (s === e) return 'ertaga'
+    return null
+  }
+
+  const guruh = { otgan: [], bugun: [], ertaga: [] }
+  for (const r of royxat || []) {
+    const k = tanla(r)
+    if (k) guruh[k].push(r)
+  }
+  const jami = guruh.otgan.length + guruh.bugun.length + guruh.ertaga.length
+  if (jami === 0) return null
+
+  const qator = (r, tur) => {
+    const qarz = Number(r.qarz) || 0
+    return (
+      <div className="narx-qator" key={r.yotqizish_id}>
+        <div className="body">
+          <b>{r.fish}</b>
+          <div className="muted">
+            {r.telefon || 'raqam yoʻq'}
+            {r.xonada ? ` · ${r.xona}-xona · ${r.koyka}-koyka` : ' · xona yoʻq'}
+            {r.dam_kunlik_narx > 0 && ` · kuniga ${son(r.dam_kunlik_narx)}`}
+            {tur === 'otgan'
+              ? ` · muddati ${sanaQisqa(r.dam_tugash)} da tugagan`
+              : ` · ${sanaQisqa(r.dam_tugash)}`}
+          </div>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          {pul && qarz > 0 && <span className="pill full num">Qarz {son(qarz)}</span>}
+          {pul && qarz === 0 && <span className="pill free">Hisob yopiq</span>}
+          <button className="btn sm" onClick={() => ochish(r)}>Ochish</button>
+        </div>
+      </div>
+    )
+  }
+
+  const birinchi = ['otgan', 'bugun', 'ertaga'].find((k) => guruh[k].length > 0)
+  const blok = (k, sarlavha, izoh) => guruh[k].length > 0 && (
+    <div key={k}>
+      <div className="card-b" style={{ paddingBottom: 4, paddingTop: 12,
+        borderTop: k === birinchi ? 'none' : '1px solid var(--line-2)' }}>
+        <div className="muted"><b>{sarlavha}</b> — {izoh}</div>
+      </div>
+      <div className="narx-royxat">{guruh[k].map((r) => qator(r, k))}</div>
+    </div>
+  )
+
+  return (
+    <div className={'card' + (guruh.otgan.length ? ' ogoh-kech' : ' ogoh')}>
+      <div className="card-h" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+        <h3>Dam olishi tugaydigan bemorlar</h3>
+        <span className="sp" />
+        {guruh.otgan.length > 0 &&
+          <span className="pill full num">{guruh.otgan.length} ta muddati oʻtgan</span>}
+        {guruh.bugun.length > 0 &&
+          <span className="pill partial num">{guruh.bugun.length} ta bugun</span>}
+        {guruh.ertaga.length > 0 &&
+          <span className="pill booked num">{guruh.ertaga.length} ta ertaga</span>}
+      </div>
+
+      {blok('otgan', 'Muddati oʻtgan',
+        'dam olish hali kunlik hisoblanmoqda — keyingi kursni boshlang yoki chiqaring.')}
+      {blok('bugun', 'Bugun tugaydi',
+        'bemordan soʻrang: keyingi kursmi yoki chiqadimi.')}
+      {blok('ertaga', 'Ertaga tugaydi',
+        'bugundan gaplashib qoʻying.')}
     </div>
   )
 }

@@ -19,9 +19,12 @@ const KURS = [
   { k: 'yosh_10',  n: 'Bolalar kursi',    i: '10 yoshgacha' },
   { k: 'yosh_5',   n: 'Bolalar kursi',    i: '5 yoshgacha' },
   { k: 'qarovchi', n: 'Qarovchi kursi',   i: 'bemor bilan keladigan hamroh' },
-  { k: 'chet_el',  n: 'Chet el qoʻshimchasi', i: 'kurs narxiga qoʻshiladi' }
+  { k: 'chet_el',  n: 'Chet el qoʻshimchasi', i: 'bemor, farzand va qarovchi kursiga qoʻshiladi' }
 ]
-const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun')
+/* qarovchi_chet_el pastdagi "Qarovchi narxi" kartasida koʻrsatiladi —
+   shuning uchun yuqoridagi umumiy roʻyxatga tushmasin
+   (34_qarovchi_chet_el.sql) */
+const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el')
 
 /* Admin bera oladigan rollar. "Admin" — eng yuqorisi, huquqlari
    sizniki bilan bir xil (bazadagi nomi super_admin). */
@@ -255,9 +258,25 @@ function Narxlar() {
             <b>0</b> qoldirilsa — yuqoridagi umumiy "Qarovchi kursi" narxi
             ({som(tMap.qarovchi ? tMap.qarovchi.qiymat : 0)}) ishlatiladi. Faqat
             boshqacha to'lanadigan turlarga (masalan <b>Premium</b> xonaga)
-            shu yerdan alohida narx qo'ying.
+            shu yerdan alohida narx qo'ying. Chet el fuqarosi boʻlgan
+            qarovchiga esa shu narxning ustiga quyidagi qoʻshimcha qoʻshiladi.
           </div>
         </div>
+        {/* Chet ellik qarovchi qoʻshimchasi — 34_qarovchi_chet_el.sql.
+            0 qoldirilsa umumiy "Chet el qoʻshimchasi" ishlaydi. */}
+        {tMap.qarovchi_chet_el && (
+          <div className="narx-royxat">
+            <NarxQator
+              nomi="Chet el fuqarosi boʻlsa"
+              izoh={Number(tMap.qarovchi_chet_el.qiymat) === 0
+                ? `Hozir 0 — yuqoridagi umumiy "Chet el qoʻshimchasi" (${som(tMap.chet_el ? tMap.chet_el.qiymat : 0)}) qoʻshiladi. Qarovchiga boshqacha qoʻshimcha kerak boʻlsa shu yerga yozing.`
+                : 'Chet ellik qarovchi kursiga aynan shu summa qoʻshiladi. 0 qilsangiz umumiy qoʻshimchaga qaytadi.'}
+              qiymat={Number(tMap.qarovchi_chet_el.qiymat)}
+              ozgartira={ozgartira}
+              saqla={saqlaTarif('qarovchi_chet_el', 'Chet ellik qarovchi qoʻshimchasi')} />
+          </div>
+        )}
+
         {turlar.length === 0 ? (
           <div className="card-b muted">Xona turlari topilmadi.</div>
         ) : (
