@@ -312,6 +312,7 @@ td .sb{font-size:12px;color:var(--ink-3);margin-top:2px;display:flex;align-items
   flex:1;padding:10px;border:1px solid var(--line);border-radius:9px;
   background:var(--surface-2);font-size:14px;font-weight:500;color:var(--ink-2);
 }
+.seg button.on{background:var(--surface);border-color:var(--ink-2);color:var(--ink);font-weight:600}
 .seg button.on.erkak{background:var(--booked-bg);border-color:var(--booked);color:var(--booked);font-weight:600}
 .seg button.on.ayol{background:var(--full-bg);border-color:var(--full);color:var(--full);font-weight:600}
 

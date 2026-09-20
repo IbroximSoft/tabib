@@ -20,7 +20,12 @@ const bugun = () => {
 const qoshKun = (s, n) => {
   const d = new Date(s + 'T00:00:00')
   d.setDate(d.getDate() + n)
-  return d.toISOString().slice(0, 10)
+  /* bugun() bilan bir xil: toISOString() har doim UTC beradi — Toshkent
+     (UTC+5) kabi ijobiy zonada mahalliy yarim tunni to'g'ridan-to'g'ri
+     shu bilan chaqirsak, bir kun ORQAGA (oldingi kun) qaytib qolardi.
+     Shu farqni qoplab qo'yamiz, aks holda har bir sana +N kun o'rniga
+     +(N-1) kun bo'lib chiqadi. */
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 const faqatRaqam = (s) => String(s || '').replace(/\D/g, '')
 /* PostgREST filtriga tushadigan belgilarni tozalaymiz */
@@ -308,13 +313,19 @@ export default function Bemorlar() {
       {modal?.tur === 'karta' && (
         <BemorKarta
           y={modal.yozuv} rol={rol} can={can}
-          ochish={(tur) => setModal({ tur, yozuv: modal.yozuv })}
+          ochish={(tur, extra) => setModal({ tur, yozuv: modal.yozuv, ...extra })}
           yop={() => setModal(null)} tugadi={yopVaYangila} yangila={yangila}
         />
       )}
       {modal?.tur === 'joylash' && (
         <Joylashtirish
           y={modal.yozuv} boshJoylar={boshJoylar}
+          yop={() => setModal({ tur: 'karta', yozuv: modal.yozuv })} tugadi={yopVaYangila}
+        />
+      )}
+      {modal?.tur === 'hamrohQosh' && (
+        <HamrohQosh
+          y={modal.yozuv} boshJoylar={boshJoylar} boshRoli={modal.roli}
           yop={() => setModal({ tur: 'karta', yozuv: modal.yozuv })} tugadi={yopVaYangila}
         />
       )}
@@ -775,7 +786,7 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
           <label htmlFor="rej">Rejadagi chiqish</label>
           <input id="rej" type="date" value={v.reja_chiqish} min={qoshKun(v.kirish, 1)}
             onChange={(e) => set('reja_chiqish', e.target.value)} />
-          <div className="hint">1 kurs = {ref_.kursKun} kun.</div>
+          <div className="hint">1 kurs = {ref_.kursKun} kun. Chiqish sanasi — kirgan kunidan {ref_.kursKun} kun keyin (shu kun soat 08:00gacha bepul chiqish uchun).</div>
         </div>
 
         <div className="field full">
@@ -1218,6 +1229,17 @@ function BemorKarta({ y, rol, can, ochish, yop, tugadi, yangila }) {
         </div>
       )}
 
+      {faol && y.roli === 'bemor' && can('royxat') && (
+        <div className="row" style={{ marginTop: 14, gap: 8 }}>
+          <button className="btn sm" onClick={() => ochish('hamrohQosh', { roli: 'qarovchi' })}>
+            + Qarovchi qoʻshish
+          </button>
+          <button className="btn sm" onClick={() => ochish('hamrohQosh', { roli: 'farzand' })}>
+            + Farzand qoʻshish
+          </button>
+        </div>
+      )}
+
       {faol && y.roli === 'qarovchi' && can('royxat') && (
         aylantir ? (
           <div className="alert info" style={{ marginTop: 14, display: 'block' }}>
@@ -1479,6 +1501,134 @@ function BemorKarta({ y, rol, can, ochish, yop, tugadi, yangila }) {
         </div>
       )}
       </>}
+    </Modal>
+  )
+}
+
+/* ============================================================
+   HAMROH QO'SHISH — allaqachon yotgan (mavjud) bemorga keyinroq
+   farzand yoki qarovchi biriktirish. bemor_joylashtir() ni
+   p_asosiy = shu bemorning yotqizish_id bilan chaqiradi — bu
+   backend allaqachon ro'yxatga olish paytida ham ishlatgan yo'l,
+   shunchaki alohida forma yetishmayotgan edi.
+   ============================================================ */
+function HamrohQosh({ y, boshJoylar, boshRoli, yop, tugadi }) {
+  const boshR = boshRoli || 'qarovchi'
+  const [roli, setRoli] = useState(boshR)
+  const [familiya, setFamiliya] = useState(y.familiya || '')
+  const [ism, setIsm] = useState('')
+  const [jins, setJins] = useState(boshR === 'qarovchi' ? 'ayol' : 'erkak')
+  const [yosh, setYosh] = useState('')
+  const [koykaId, setKoykaId] = useState('')
+  const [kirish, setKirish] = useState(bugun())
+  const [rejaChiqish, setRejaChiqish] = useState(y.reja_chiqish || qoshKun(bugun(), 3))
+  const [xato, setXato] = useState('')
+  const [band, setBand] = useState(false)
+
+  const joylar = useMemo(() => boshJoylar(jins), [boshJoylar, jins])
+
+  const roliTanla = (r) => {
+    setRoli(r)
+    setJins(r === 'qarovchi' ? 'ayol' : 'erkak')
+    setKoykaId('')
+  }
+
+  async function saqla() {
+    if (!familiya.trim() || !ism.trim()) return setXato('Familiya va ismni kiriting.')
+    if (!yosh || Number(yosh) <= 0) return setXato('Yoshni kiriting.')
+    if (!koykaId) return setXato('Xonani tanlang.')
+    if (rejaChiqish <= kirish) return setXato('Rejadagi chiqish sanasi kirish sanasidan keyin boʻlishi kerak.')
+
+    setXato(''); setBand(true)
+    const { error } = await amal.bemorJoylashtir({
+      familiya: familiya.trim(), ism: ism.trim(), jins,
+      telefon: y.telefon || '', yosh: Number(yosh), chet_el: y.chet_el,
+      roli, koyka_id: Number(koykaId),
+      kirish, reja_chiqish: rejaChiqish,
+      oldindan: 0, asosiy: y.yotqizish_id, bemor_id: null
+    })
+    setBand(false)
+    if (error) return setXato(xatoMatni(error))
+    tugadi(`${familiya.trim()} ${ism.trim()} — ${y.fish}ga ${ROL_NOM[roli].toLowerCase()} qilib biriktirildi.`)
+  }
+
+  return (
+    <Modal sarlavha={`${y.fish}ga hamroh qoʻshish`} yop={yop} kenglik={520}
+      amallar={<>
+        <button className="btn" onClick={yop} disabled={band}>Bekor qilish</button>
+        <button className="btn pri" onClick={saqla} disabled={band}>
+          {band ? 'Saqlanmoqda…' : 'Qoʻshish'}
+        </button>
+      </>}>
+      {xato && <div className="alert err" style={{ marginBottom: 14 }}><span>▲</span><div>{xato}</div></div>}
+
+      <div className="field">
+        <label>Kim boʻlib qoʻshiladi</label>
+        <div className="seg">
+          <button type="button" className={roli === 'qarovchi' ? 'on' : ''}
+            onClick={() => roliTanla('qarovchi')}>Qarovchi</button>
+          <button type="button" className={roli === 'farzand' ? 'on' : ''}
+            onClick={() => roliTanla('farzand')}>Farzand</button>
+        </div>
+      </div>
+
+      <div className="grid2">
+        <div className="field">
+          <label htmlFor="hqfam">Familiya</label>
+          <input id="hqfam" value={familiya} onChange={(e) => setFamiliya(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="hqism">Ism</label>
+          <input id="hqism" value={ism} onChange={(e) => setIsm(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Jinsi</label>
+          <div className="seg">
+            <button type="button" className={jins === 'erkak' ? 'on erkak' : ''}
+              onClick={() => { setJins('erkak'); setKoykaId('') }}>Erkak</button>
+            <button type="button" className={jins === 'ayol' ? 'on ayol' : ''}
+              onClick={() => { setJins('ayol'); setKoykaId('') }}>Ayol</button>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="hqyosh">Yoshi</label>
+          <input id="hqyosh" type="number" min="0" max="120" value={yosh}
+            onChange={(e) => setYosh(e.target.value)} />
+        </div>
+
+        <div className="field">
+          <label htmlFor="hqkir">Kirish sanasi</label>
+          <input id="hqkir" type="date" value={kirish} onChange={(e) => setKirish(e.target.value)} />
+          <div className="hint">
+            Haqiqatda ilgaridan birga boʻlgan boʻlsa — shu sanani orqaga qoʻying,
+            hisob aynan shu kundan boshlanadi.
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="hqrej">Rejadagi chiqish</label>
+          <input id="hqrej" type="date" value={rejaChiqish} min={qoshKun(kirish, 1)}
+            onChange={(e) => setRejaChiqish(e.target.value)} />
+        </div>
+
+        <div className="field full">
+          <label htmlFor="hqkoyka">Xona va koyka</label>
+          <select id="hqkoyka" value={koykaId} onChange={(e) => setKoykaId(e.target.value)}>
+            <option value="">— koykani tanlang —</option>
+            {joylar.map((g) => (
+              <optgroup key={g.xona_id} label={`${g.xona}-xona · ${g.bolim}`}>
+                {g.koykalar.map((k) => (
+                  <option key={k.id} value={k.id}>{g.xona}-xona · {k.raqam}-koyka</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <div className="hint">
+            {joylar.length === 0
+              ? 'Bu jins uchun boʻsh joy yoʻq.'
+              : `${y.fish} bilan bir xonada boʻlishi shart emas — istalgan boʻsh koyka tanlanadi.`}
+          </div>
+        </div>
+      </div>
     </Modal>
   )
 }

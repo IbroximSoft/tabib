@@ -16,7 +16,10 @@ const bugun = () => {
 const qoshKun = (s, n) => {
   const d = new Date(s + 'T00:00:00')
   d.setDate(d.getDate() + n)
-  return d.toISOString().slice(0, 10)
+  /* bugun() bilan bir xil: toISOString() UTC beradi — Toshkent (UTC+5)
+     kabi ijobiy zonada buni to'g'ridan-to'g'ri chaqirsak, natija bir kun
+     ORQAGA qaytib qolardi. Farqni shu yerda qoplaymiz. */
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
 /* Brauzer "сент." deb qaytaradi — oyni o'zimiz yozamiz */
