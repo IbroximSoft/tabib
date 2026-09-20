@@ -28,7 +28,7 @@
 -- ============================================================
 
 -- ⬇️  Tasdiq. Shu qatorning boshidagi "--" ni olib tashlang:
--- SET app.tozalash_tasdiq = 'HA_OCHIRAMAN';
+SET app.tozalash_tasdiq = 'HA_OCHIRAMAN';
 
 -- ------------------------------------------------------------
 -- 0. TASDIQ TEKSHIRUVI
