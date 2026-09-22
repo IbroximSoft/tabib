@@ -82,9 +82,13 @@ export const db = {
   yotganlar: () =>
     supabase.from('v_hozir_yotganlar').select('*').order('xona'),
 
+  /* f.hajm berilsa — faqat bitta sahifa (f.sahifa, 0 dan) va umumiy son
+     (javobdagi count) qaytadi. Berilmasa — hammasi, avvalgidek. */
   yotqizishlar: (f = {}) => {
-    let q = supabase.from('v_yotqizishlar').select('*')
+    let q = supabase.from('v_yotqizishlar')
+      .select('*', f.hajm ? { count: 'exact' } : undefined)
     if (f.holat) q = q.eq('holat', f.holat)
+    if (f.xonada === false) q = q.eq('xonada', false)
     if (f.bolim_id) q = q.eq('bolim_id', f.bolim_id)
     if (f.roli) q = q.eq('roli', f.roli)
     if (f.jins) q = q.eq('jins', f.jins)
@@ -93,7 +97,12 @@ export const db = {
     if (f.dan) q = q.gte('kirish_sana', f.dan)
     if (f.gacha) q = q.lte('kirish_sana', f.gacha)
     if (f.q) q = q.or(`fish.ilike.%${f.q}%,telefon.ilike.%${f.q}%`)
-    return q.order('kirish_sana', { ascending: false })
+    q = q.order('kirish_sana', { ascending: false })
+    if (f.hajm) {
+      const bosh = (f.sahifa || 0) * f.hajm
+      q = q.order('yotqizish_id', { ascending: false }).range(bosh, bosh + f.hajm - 1)
+    }
+    return q
   },
 
   qarzdorlar: () => supabase.from('v_qarzdorlar').select('*'),
@@ -434,6 +443,17 @@ export const amal = {
      toʻlov qabul qilingan boʻlsa oʻchmaydi — "bekor" deb
      belgilanadi va sabab yoziladi (kassa hisoboti buzilmasin).
      Qaytadi: { amal: 'ochirildi' | 'bekor', xabar }. */
+  /* Yozuvni toʻlovlari bilan BUTUNLAY oʻchirish — faqat admin
+     (35_toliq_ochirish.sql). Oʻchirishdan oldin toʻliq nusxa
+     "ochirilgan_yozuvlar" daftariga koʻchiriladi. */
+  /* Bemor kelgan aniq vaqt — sutka shundan sanaladi (36_sutka_hisobi.sql).
+     vaqt: '2026-09-20T19:00:00+05:00' koʻrinishida. */
+  kirishVaqti: (yotqizishId, vaqt) =>
+    supabase.rpc('kirish_vaqti_yoz', { p_yotqizish: yotqizishId, p_vaqt: vaqt }),
+
+  bemorButunlayOchir: (yotqizishId, sabab) =>
+    supabase.rpc('bemor_butunlay_ochir', { p_yotqizish: yotqizishId, p_sabab: sabab }),
+
   bemorOchir: (yotqizishId, sabab = null) =>
     supabase.rpc('bemor_ochir', {
       p_yotqizish: yotqizishId,

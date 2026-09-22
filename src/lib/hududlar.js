@@ -15,17 +15,18 @@
      ikki xil joy: masalan "Fargʻona tumani" va "Fargʻona shahri",
      "Buxoro tumani" va "Buxoro shahri".
 
-     Tumanga boʻysunuvchi kichik shaharlar (Qorasuv, Poytugʻ,
-     Gʻazalkent kabi) roʻyxatda yoʻq — ular oʻz tumani ostida
+     Tumanga boʻysunuvchi kichik shaharlar (Poytugʻ, Gʻazalkent
+     kabi) roʻyxatda yoʻq — ular oʻz tumani ostida
      turadi, aniq joyi esa "Mahalla" va "Koʻcha" maydonlarida
      yoziladi.
 
-     Ikkita istisno — Namangan shahri ichidagi Davlatobod va
+     Istisnolar: Andijondagi Qorasuv shahri (mijoz soʻrovi bilan),
+     Namangan shahri ichidagi Davlatobod va
      Yangi Namangan tumanlari roʻyxatda bor: bemorlar oʻzini
      aynan shunday ataydi. Rasmiy hisobda ular viloyat emas,
      Namangan shahri tarkibida.
 
-   JAMI: 177 ta tuman, 31 ta shahar, 14 ta hudud.
+   JAMI: 177 ta tuman, 32 ta shahar, 14 ta hudud.
    Manba: en.wikipedia.org (Districts of Uzbekistan va viloyat
    sahifalari), gov.uz viloyat portallari, viloyat statistika
    boshqarmalari. 2026-yil sentabr holatiga.
@@ -46,8 +47,8 @@ export const VILOYATLAR = [
     tumanlar: [
       'Andijon tumani', 'Andijon shahri', 'Asaka', 'Baliqchi', 'Boʻston',
       'Buloqboshi', 'Izboskan', 'Jalaquduq', 'Marhamat', 'Oltinkoʻl',
-      'Paxtaobod', 'Qoʻrgʻontepa', 'Shahrixon', 'Ulugʻnor', 'Xoʻjaobod',
-      'Xonobod shahri'
+      'Paxtaobod', 'Qorasuv shahri', 'Qoʻrgʻontepa', 'Shahrixon', 'Ulugʻnor',
+      'Xoʻjaobod', 'Xonobod shahri'
     ]
   },
   {

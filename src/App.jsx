@@ -2,14 +2,34 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth, sahifaOchiq } from './lib/auth'
 import Layout from './components/Layout'
 import { Kutish } from './components/Kutish'
+import { lazy, Suspense } from 'react'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Bemorlar from './pages/Bemorlar'
-import Sozlamalar from './pages/Sozlamalar'
-import Xonalar from './pages/Xonalar'
-import Bronlar from './pages/Bronlar'
-import Tolovlar from './pages/Tolovlar'
-import Hisobotlar from './pages/Hisobotlar'
+
+/* Sahifalar kerak boʻlganda yuklanadi — dastur birinchi ochilishda
+   yengilroq boʻladi. Yangi versiya chiqqanda eski oynada sahifa
+   fayli topilmasa, oyna bir marta oʻzi yangilanadi. */
+function kechYukla(f) {
+  return lazy(() => f().then((m) => {
+    try { sessionStorage.removeItem('tabib_qayta') } catch { /* yoʻq */ }
+    return m
+  }).catch((e) => {
+    let edi = false
+    try { edi = sessionStorage.getItem('tabib_qayta') === '1' } catch { /* yoʻq */ }
+    if (!edi) {
+      try { sessionStorage.setItem('tabib_qayta', '1') } catch { /* yoʻq */ }
+      window.location.reload()
+      return new Promise(() => {})
+    }
+    throw e
+  }))
+}
+const Dashboard = kechYukla(() => import('./pages/Dashboard'))
+const Bemorlar = kechYukla(() => import('./pages/Bemorlar'))
+const Sozlamalar = kechYukla(() => import('./pages/Sozlamalar'))
+const Xonalar = kechYukla(() => import('./pages/Xonalar'))
+const Bronlar = kechYukla(() => import('./pages/Bronlar'))
+const Tolovlar = kechYukla(() => import('./pages/Tolovlar'))
+const Hisobotlar = kechYukla(() => import('./pages/Hisobotlar'))
 
 /* Rol berilmagan xodim uchun */
 function HuquqYoq() {
@@ -40,7 +60,9 @@ function Himoyalangan() {
    oladi — menyuda ko'rinmagan sahifa ochilmaydi ham. */
 function Sahifa({ yol, children }) {
   const { rol, can } = useAuth()
-  return sahifaOchiq(rol, yol, can) ? children : <Navigate to="/" replace />
+  return sahifaOchiq(rol, yol, can)
+    ? <Suspense fallback={<Kutish />}>{children}</Suspense>
+    : <Navigate to="/" replace />
 }
 
 function Kirilgan({ children }) {

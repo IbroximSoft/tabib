@@ -662,3 +662,26 @@ td .num, td.num, tfoot td{white-space:nowrap}
     gap:12px;padding:2px 0;border:none;background:none}
   table.mobil-karta tfoot td:empty{display:none}
 }
+
+/* ---------------- Bemorlar: kelgan sana filtri ---------------- */
+input.mini{
+  padding:6px 9px;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface);font-size:13px;color:var(--ink-2);outline:none;
+  font-family:inherit;
+}
+input.mini:focus{border-color:var(--accent)}
+.sana-filtr{display:inline-flex;align-items:center;gap:6px}
+.sana-filtr-l{font-size:12.5px;color:var(--ink-3)}
+.sana-filtr-x{
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+  border-radius:8px;width:30px;height:30px;font-size:17px;line-height:1;cursor:pointer;
+}
+.sana-filtr-x:hover{background:var(--surface-2)}
+
+/* ---------------- sahifalash (50 talik roʻyxat) ---------------- */
+.sahifalash{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sahifalash-t{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.sahifalash-r{min-width:34px;justify-content:center}
+.sahifalash-r.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.sahifalash-n{padding:0 4px}
+@media(max-width:520px){.sahifalash{justify-content:center}}

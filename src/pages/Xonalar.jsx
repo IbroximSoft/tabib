@@ -294,7 +294,7 @@ function XonaKart({ x, koykalar, rol, can, bemorga, boshga, tamirga, tahrir }) {
                 {k.roli !== 'bemor' && (k.roli === 'farzand' ? 'Farzand · ' : 'Qarovchi · ')}
                 {k.tasdiqlanmagan
                   ? `muddati ${sana(k.reja_chiqish)} da tugagan`
-                  : `${k.yotgan_kun}-kun · ${sana(k.reja_chiqish)} gacha`}
+                  : `${k.yotgan_kun}-sutka · ${sana(k.reja_chiqish)} gacha`}
               </div>
             </div>
             {can('pul') && Number(k.qarz) > 0 && <span className="pill full">qarz</span>}
@@ -436,7 +436,7 @@ function KoykaKarta({ k, can, yop, ochish }) {
         <dt>Boʻlim</dt><dd>{k.bolim}</dd>
         <dt>Kirgan</dt><dd>{sana(k.kirish_sana)}</dd>
         <dt>Reja boʻyicha</dt><dd>{sana(k.reja_chiqish)}</dd>
-        <dt>Yotgan kun</dt><dd className="num">{k.yotgan_kun}</dd>
+        <dt>Yotgan sutka</dt><dd className="num">{k.yotgan_kun}</dd>
         {can('pul') && (<>
           <dt>Qarz</dt>
           <dd className="num" style={{ color: Number(k.qarz) > 0 ? 'var(--full)' : 'var(--ink-3)' }}>

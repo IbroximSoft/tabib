@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { db, amal, xatoMatni } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Kutish } from '../components/Kutish'
+import { Sahifalash, SAHIFA_HAJMI } from '../components/Sahifalash'
 import Modal, { Xabar } from '../components/Modal'
 import { chopEt, kunVaqt } from '../lib/chop'
 import { kartaHtml, kartaCss, TOMONLAR } from '../print/karta'
@@ -31,14 +32,19 @@ const qoshKun = (s, n) => {
    uchun. Bazadagi bemor_yoshi() ham aynan shunday sanaydi (tugʻilgan
    kun kelmagan boʻlsa yosh bir kam), ikkalasi bir xil chiqsin. */
 const yoshHisobla = (s) => {
+  /* Mijoz talabi: yosh FAQAT YILGA qarab — joriy yil − tugʻilgan yil,
+     oy va kunga qaralmaydi. Bazadagi bemor_yoshi() ham shunday
+     (37_xona_imtiyoz_yosh.sql), ikkalasi bir xil chiqadi. */
   if (!s) return null
   const d = new Date(s + 'T00:00:00')
   if (isNaN(d)) return null
-  const b = new Date()
-  let y = b.getFullYear() - d.getFullYear()
-  const oy = b.getMonth() - d.getMonth()
-  if (oy < 0 || (oy === 0 && b.getDate() < d.getDate())) y--
+  const y = new Date().getFullYear() - d.getFullYear()
   return y >= 0 && y <= 120 ? y : null
+}
+/* Hozirgi soat "HH:MM" — "Kelgan vaqti" maydonining boshlangʻich qiymati */
+const hozirSoat = () => {
+  const d = new Date()
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
 }
 const faqatRaqam = (s) => String(s || '').replace(/\D/g, '')
 /* PostgREST filtriga tushadigan belgilarni tozalaymiz */
@@ -60,7 +66,17 @@ export default function Bemorlar() {
   const loc = useLocation()
   const nav = useNavigate()
 
-  const [f, setF] = useState({ holat: 'yotmoqda', q: '', bolim_id: '', jins: '', qarzdor: '' })
+  const [f, setFxom] = useState({ holat: 'yotmoqda', q: '', bolim_id: '', jins: '', qarzdor: '', sana: '', sahifa: 0 })
+  /* Filtr oʻzgarsa — birinchi sahifaga qaytamiz. Hech narsa
+     oʻzgarmagan boʻlsa, qayta yuklamaymiz. */
+  const setF = useCallback((fn) => setFxom((x) => {
+    const y = typeof fn === 'function' ? fn(x) : fn
+    const ozgardi = Object.keys(y).some((k) => k !== 'sahifa' && y[k] !== x[k])
+    if (!ozgardi) return x
+    return { ...y, sahifa: 0 }
+  }), [])
+  const sahifaga = (i) => setFxom((x) => ({ ...x, sahifa: i }))
+  const [jami, setJami] = useState(0)
   const [qidiruv, setQidiruv] = useState('')
   const [royxat, setRoyxat] = useState(null)
   const [faol, setFaol] = useState([])          // barcha yotayotganlar — koyka bandligi uchun
@@ -104,13 +120,23 @@ export default function Bemorlar() {
       bolim_id: f.bolim_id || undefined,
       jins: f.jins || undefined,
       qarzdor: f.qarzdor === '' ? undefined : f.qarzdor === 'ha',
-      q: f.q ? tozala(f.q) : undefined
+      q: f.q ? tozala(f.q) : undefined,
+      dan: f.sana || undefined,
+      gacha: f.sana || undefined,
+      xonada: f.holat === 'xonasiz' ? false : undefined,
+      hajm: SAHIFA_HAJMI,
+      sahifa: f.sahifa
     }
     const [r, a] = await Promise.all([db.yotqizishlar(filtr), db.yotqizishlar({ holat: 'yotmoqda' })])
     if (r.error) { setXato(xatoMatni(r.error)); setRoyxat([]); return { d: [], a: [] } }
-    let d = r.data || []
-    if (f.holat === 'xonasiz') d = d.filter((x) => !x.xonada)
+    const d = r.data || []
     const aData = a.data || []
+    /* bemor chiqarilib, oxirgi sahifa boʻshab qolsa — oldingisiga */
+    if (d.length === 0 && f.sahifa > 0 && (r.count || 0) > 0) {
+      sahifaga(Math.max(0, Math.ceil(r.count / SAHIFA_HAJMI) - 1))
+      return { d, a: aData }
+    }
+    setJami(r.count ?? d.length)
     setRoyxat(d)
     setFaol(aData)
     return { d, a: aData }
@@ -240,6 +266,15 @@ export default function Bemorlar() {
           <option value="erkak">Erkak</option>
           <option value="ayol">Ayol</option>
         </select>
+        <span className="sana-filtr" title="Kelgan sanasi boʻyicha">
+          <span className="sana-filtr-l">Kelgan</span>
+          <input type="date" className="mini" value={f.sana} max={bugun()}
+            onChange={(e) => setF((x) => ({ ...x, sana: e.target.value }))} />
+          {f.sana && (
+            <button type="button" className="sana-filtr-x" aria-label="Sanani tozalash"
+              onClick={() => setF((x) => ({ ...x, sana: '' }))}>×</button>
+          )}
+        </span>
         {can('pul') && (
           <select className="mini" value={f.qarzdor}
             onChange={(e) => setF((x) => ({ ...x, qarzdor: e.target.value }))}>
@@ -252,7 +287,10 @@ export default function Bemorlar() {
 
       {/* ---------- ro'yxat ---------- */}
       {!royxat ? <Kutish /> : royxat.length === 0 ? (
-        <div className="todo">Bu filtr boʻyicha bemor topilmadi.</div>
+        <div className="todo">
+          Bu filtr boʻyicha bemor topilmadi.
+          {f.sana && f.holat !== '' && <> Chiqib ketganlarni ham koʻrish uchun „Hammasi“ni tanlang.</>}
+        </div>
       ) : (
         <div className="card">
           <div className="scroll-x">
@@ -263,7 +301,7 @@ export default function Bemorlar() {
                   <th>Xona</th>
                   <th>Kirish</th>
                   <th>Reja</th>
-                  <th className="r">Kun</th>
+                  <th className="r">Sutka</th>
                   {can('pul') && <th className="r">Qarz</th>}
                   <th>Holat</th>
                 </tr>
@@ -272,7 +310,9 @@ export default function Bemorlar() {
                 {royxat.map((y) => (
                   <tr key={y.yotqizish_id} onClick={() => setModal({ tur: 'karta', yozuv: y })}>
                     <td className="bosh">
-                      <div className="nm">{y.fish}</div>
+                      <div className="nm">
+                        {y.fish}{y.otasining_ismi && <> {y.otasining_ismi}</>}
+                      </div>
                       <div className="sb">
                         <span className={`dot ${y.jins}`} />
                         {y.jins === 'erkak' ? 'Erkak' : 'Ayol'}
@@ -293,7 +333,7 @@ export default function Bemorlar() {
                     </td>
                     <td className="num" data-l="Kirgan">{sana(y.kirish_sana)}</td>
                     <td className="num" data-l="Reja boʻyicha">{sana(y.reja_chiqish)}</td>
-                    <td className="r num" data-l="Yotgan kun">{y.yotgan_kun}</td>
+                    <td className="r num" data-l="Sutka">{y.yotgan_kun}</td>
                     {can('pul') && (
                       <td className="r num" data-l="Qarz">
                         {Number(y.qarz) > 0
@@ -311,7 +351,7 @@ export default function Bemorlar() {
       )}
 
       {royxat && royxat.length > 0 && (
-        <div className="muted">Jami: {royxat.length} ta yozuv</div>
+        <Sahifalash sahifa={f.sahifa} jami={jami} ozgar={sahifaga} />
       )}
 
       {/* ---------- modallar ---------- */}
@@ -398,6 +438,11 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
     yosh: '',
     chet_el: false,
     kirish: bronBosh?.kirish || bugun(),
+    /* Kelgan soati — sutka shundan 24 soatdan sanaladi
+       (36_sutka_hisobi.sql). Tegilmasa va sana bugun boʻlsa,
+       baza aniq hozirgi soniyani oʻzi yozadi. */
+    kirishSoat: hozirSoat(),
+    soatOzgardi: false,
     reja_chiqish: bronBosh?.reja_chiqish || qoshKun(bugun(), ref_.kursKun),
     koyka_id: boshKoyka ? String(boshKoyka) : '', oldindan: '',
     tashxis: bronBosh?.tashxis || '',
@@ -555,6 +600,8 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
     if (takror && !qayta) return setXato('Bu telefon raqami band. Mavjud bemorni oching yoki qayta qabul qiling.')
     if (!v.yosh || Number(v.yosh) <= 0) return setXato('Yoshni kiriting.')
     if (v.reja_chiqish <= v.kirish) return setXato('Rejadagi chiqish sanasi kirish sanasidan keyin boʻlishi kerak.')
+    if (v.kirish > bugun() || (v.kirish === bugun() && v.kirishSoat > hozirSoat()))
+      return setXato('Kelgan vaqti kelajakda boʻlishi mumkin emas.')
     if (!v.koyka_id) return setXato('Xonani tanlang. Bemor keyinroq kelsa — Bronlar boʻlimidan joy band qiling.')
 
     for (const h of hamrohlar) {
@@ -587,10 +634,20 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
     })
     if (error) { setBand(false); return setXato(xatoMatni(error)) }
 
+    let ogoh = ''
+    /* Kelgan aniq vaqt. Bugun kiritilgan va soat oʻzgartirilmagan
+       boʻlsa baza hozirgi soniyani oʻzi yozgan — soʻrov shart emas.
+       Orqa sana yoki boshqa soat tanlangan boʻlsa — shu yoziladi.
+       Hamrohlari ham shu vaqtga oʻtadi. */
+    if (data && (v.kirish !== bugun() || v.soatOzgardi) && v.kirishSoat) {
+      const { error: ve } = await amal.kirishVaqti(
+        Number(data), `${v.kirish}T${v.kirishSoat}:00+05:00`)
+      if (ve) ogoh = ` (kelgan soati yozilmadi: ${xatoMatni(ve)})`
+    }
+
     /* Bron bo'yicha kelgan bo'lsa — bronni qabul qilindi deb belgilaymiz.
        Bemor allaqachon yozilgan, shuning uchun bu qadam xato bersa ham
        ro'yxatga olishni bekor qilmaymiz — faqat aytamiz. */
-    let ogoh = ''
     /* Tashxis alohida yoziladi — bemor_qabul() imzosiga tegmaslik uchun.
        Bu qadam xato bersa ham bemor allaqachon ro'yxatda, shuning
        uchun ro'yxatga olishni bekor qilmaymiz, faqat aytamiz. */
@@ -811,6 +868,14 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
           <input id="kir" type="date" value={v.kirish} onChange={(e) => set('kirish', e.target.value)} />
         </div>
         <div className="field">
+          <label htmlFor="kirsoat">Kelgan vaqti</label>
+          <input id="kirsoat" type="time" value={v.kirishSoat}
+            onChange={(e) => setV((p) => ({ ...p, kirishSoat: e.target.value, soatOzgardi: true }))} />
+          <div className="hint">
+            Hisob 24 soatlik sutka bilan: shu soatdan boshlab har 24 soat — 1 sutka.
+          </div>
+        </div>
+        <div className="field">
           <label htmlFor="rej">Rejadagi chiqish</label>
           <input id="rej" type="date" value={v.reja_chiqish} min={qoshKun(v.kirish, 1)}
             onChange={(e) => set('reja_chiqish', e.target.value)} />
@@ -990,6 +1055,9 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
   /* Xato yozuvni oʻchirish — faqat adminda */
   const [ochirOchiq, setOchirOchiq] = useState(false)
   const [ochirSabab, setOchirSabab] = useState('')
+  /* Butunlay oʻchirish — toʻlovlari bilan. Ikki bosqichli tasdiq:
+     avval tugma bosiladi, keyin ogohlantirish chiqadi. */
+  const [butunlay, setButunlay] = useState(false)
   /* Chiqarish tasdig'i: pul qaytariladigan bo'lsa ochiladi */
   const [chiqarOchiq, setChiqarOchiq] = useState(false)
   const [chusuli, setChusuli] = useState('naqd')
@@ -1123,6 +1191,21 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
     tugadi(r?.xabar || `${y.fish} oʻchirildi.`)
   }
 
+  /* BUTUNLAY OʻCHIRISH — toʻlovlari bilan bazadan yoʻqoladi.
+     Bekor qilingan yozuvdan ham shu yoʻl bilan qutuladi va
+     telefon raqami boʻshaydi (35_toliq_ochirish.sql). */
+  async function butunlayOchir() {
+    if (!ochirSabab.trim()) return setXato('Butunlay oʻchirish uchun sabab yozing.')
+    setXato(''); setBand(true)
+    const { data, error } = await amal.bemorButunlayOchir(
+      y.yotqizish_id, ochirSabab.trim())
+    setBand(false)
+    if (error) return setXato(xatoMatni(error))
+    const r = (data || [])[0]
+    setOchirOchiq(false); setButunlay(false)
+    tugadi(r?.xabar || `${y.fish} butunlay oʻchirildi.`)
+  }
+
   /* Toʻlov tarixi faqat pulni koʻradiganlarga */
   const TABLAR = [
     { k: 'malumot', n: 'Maʼlumot' },
@@ -1171,7 +1254,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
 
       <div className="karta-bosh">
         <div>
-          <h3>{y.fish}</h3>
+          <h3>{y.fish}{y.otasining_ismi && <> {y.otasining_ismi}</>}</h3>
           <div className="muted">
             {y.jins === 'erkak' ? 'Erkak' : 'Ayol'} · {y.yosh} yosh
             {y.roli !== 'bemor' && ` · ${ROL_NOM[y.roli]}`}
@@ -1211,7 +1294,8 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
         <dd><a href={`tel:${(y.telefon || '').replace(/\s/g, '')}`}>{y.telefon || '—'}</a></dd>
         <dt>Joyi</dt>
         <dd>{y.xonada ? `${y.bolim} · ${y.xona}-xona · ${y.koyka}-koyka` : 'Joylashtirilmagan'}</dd>
-        <dt>Kirgan</dt><dd>{sana(y.kirish_sana)}</dd>
+        <dt>Kirgan</dt>
+        <dd><KelganVaqti y={y} can={can} faol={faol} yangila={yangila} /></dd>
         <dt>Reja boʻyicha</dt><dd>{sana(y.reja_chiqish)}</dd>
         {y.haqiqiy_chiqish && (
           <>
@@ -1223,7 +1307,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
             </dd>
           </>
         )}
-        <dt>Yotgan kun</dt><dd className="num">{y.yotgan_kun}</dd>
+        <dt>Yotgan sutka</dt><dd className="num">{y.yotgan_kun}</dd>
         <dt>Tashxis</dt>
         <dd><Tashxis y={y} can={can} yangila={yangila} /></dd>
       </dl>
@@ -1252,7 +1336,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
       )}
       {can('pul') && faol && y.xonada && Number(y.umumiy) < Number(y.kurs_summa) && (
         <div className="hint" style={{ marginTop: 8 }}>
-          Hisob yotgan kunlar boʻyicha boradi — {y.yotgan_kun} kun. Bemor bugun ketsa
+          Hisob 24 soatlik sutka boʻyicha boradi — hozir {y.yotgan_kun} sutka. Bemor hozir ketsa
           shu summani toʻlab qarzsiz chiqadi; kursni oxirigacha yotsa {som(y.kurs_summa)} boʻladi.
         </div>
       )}
@@ -1625,22 +1709,59 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
                   onChange={(e) => setOchirSabab(e.target.value)}
                   placeholder="masalan: ikki marta kiritilgan" />
                 <div className="hint">
-                  Toʻlovi boʻlmasa yozuv butunlay oʻchadi — qarovchi va farzandlari
-                  bilan birga. Toʻlov qabul qilingan boʻlsa <b>oʻchmaydi</b>:
-                  “bekor qilindi” deb belgilanadi, sabab yozuvda qoladi, koyka
-                  boʻshaydi, kassa hisoboti esa oʻzgarmaydi. Bu holda sabab yozish shart.
+                  <b>Oʻchirish</b> — xavfsiz yoʻl: toʻlovi boʻlmasa yozuv butunlay
+                  oʻchadi (qarovchi va farzandlari bilan), toʻlovi boʻlsa “bekor
+                  qilindi” deb belgilanadi — koyka boʻshaydi, kassa hisoboti
+                  oʻzgarmaydi. Bu holda sabab yozish shart.
+                  <br />
+                  <b>Butunlay oʻchirish</b> — bekor qilingan yozuvdan ham qutulish
+                  kerak boʻlsa: toʻlovlari bilan birga bazadan yoʻqoladi va telefon
+                  raqami boʻshaydi. Hisobot oʻzgaradi, shuning uchun alohida
+                  tasdiq soʻraladi.
                 </div>
               </div>
               <div className="row" style={{ marginTop: 10 }}>
                 <button className="btn sm" disabled={band}
-                  onClick={() => { setOchirOchiq(false); setOchirSabab('') }}>
+                  onClick={() => { setOchirOchiq(false); setOchirSabab(''); setButunlay(false) }}>
                   Bekor
                 </button>
                 <span className="sp" />
+                {!butunlay && (
+                  <button className="btn sm" disabled={band}
+                    onClick={() => { setXato(''); setButunlay(true) }}>
+                    Butunlay oʻchirish
+                  </button>
+                )}
                 <button className="btn dan sm" onClick={ochir} disabled={band}>
                   {band ? '…' : 'Oʻchirish'}
                 </button>
               </div>
+
+              {/* Toʻlovlari bilan bazadan yoʻqotish — ikkinchi tasdiq */}
+              {butunlay && (
+                <div className="alert err" style={{ marginTop: 12, display: 'block' }}>
+                  <b>Butunlay oʻchirilsinmi?</b>
+                  <p className="muted" style={{ margin: '4px 0 10px' }}>
+                    Yozuv qarovchi va farzandlari bilan, <b>qabul qilingan
+                    toʻlovlari bilan birga</b> bazadan yoʻqoladi. Oʻsha
+                    toʻlovlar kassa hisobotidan ham chiqadi — oʻsha kunning
+                    tushumi kamayadi. Buni qaytarib boʻlmaydi.
+                    <br />
+                    Telefon raqami boʻshaydi: shu odamni yangidan yozish
+                    mumkin boʻladi. Oʻchirilgan yozuvning toʻliq nusxasi
+                    “oʻchirilganlar daftari”da saqlanib qoladi — kim, qachon
+                    va nega oʻchirgani bilan.
+                  </p>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button className="btn sm" disabled={band}
+                      onClick={() => setButunlay(false)}>Yoʻq, qaytaman</button>
+                    <span className="sp" />
+                    <button className="btn dan sm" onClick={butunlayOchir} disabled={band}>
+                      {band ? '…' : 'Ha, butunlay oʻchirilsin'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1795,6 +1916,66 @@ function HamrohQosh({ y, boshJoylar, boshRoli, yop, tugadi }) {
 /* ============================================================
    TASHXIS — koʻrsatish va joyida tahrirlash
    ============================================================ */
+/* ============================================================
+   KELGAN VAQTI — sutka shu soatdan sanaladi (36_sutka_hisobi.sql).
+   Tizim yangilanishidan oldin yozilgan bemorlarda soat 00:00 turadi
+   (hisob kalendar kuni bilan bir xil boʻlsin deb). Haqiqiy kelgan
+   soatini shu yerdan qoʻysa, sutka toʻgʻri sanaladi — masalan
+   7-kuni ertalab chiqsa 7-sutka hisoblanmaydi.
+   Baza faqat birinchi bosqichda ruxsat beradi (dam olish, yangi
+   kurs yoki xona almashgandan keyin — yoʻq).
+   ============================================================ */
+function KelganVaqti({ y, can, faol, yangila }) {
+  const soat = y.kirish_vaqt ? String(y.kirish_vaqt).slice(0, 5) : ''
+  const [tahrir, setTahrir] = useState(false)
+  const [kun, setKun] = useState(y.kirish_sana || '')
+  const [vaqt, setVaqt] = useState(soat && soat !== '00:00' ? soat : '')
+  const [band, setBand] = useState(false)
+  const [xato, setXato] = useState('')
+
+  const mumkin = faol && can('royxat') && !(Number(y.avvalgi_summa) > 0)
+
+  async function saqla() {
+    if (!kun || !vaqt) return setXato('Sana va soatni kiriting.')
+    if (kun > bugun() || (kun === bugun() && vaqt > hozirSoat()))
+      return setXato('Kelgan vaqti kelajakda boʻlishi mumkin emas.')
+    setBand(true); setXato('')
+    const { error } = await amal.kirishVaqti(y.yotqizish_id, `${kun}T${vaqt}:00+05:00`)
+    setBand(false)
+    if (error) return setXato(xatoMatni(error))
+    setTahrir(false)
+    if (yangila) yangila('Kelgan vaqti saqlandi — hisob shu soatdan sanaladi.')
+  }
+
+  if (!tahrir) {
+    return (
+      <span className="tashxis-satr">
+        <span>
+          {sana(y.kirish_sana)}
+          {soat && soat !== '00:00' && <> · {soat}</>}
+        </span>
+        {mumkin && (
+          <button className="matn" onClick={() => { setXato(''); setTahrir(true) }}>
+            {soat && soat !== '00:00' ? 'soatini oʻzgartirish' : 'kelgan soatini qoʻyish'}
+          </button>
+        )}
+      </span>
+    )
+  }
+
+  return (
+    <span className="tashxis-tahrir">
+      <input type="date" value={kun} max={bugun()} onChange={(e) => setKun(e.target.value)} />
+      <input type="time" value={vaqt} onChange={(e) => setVaqt(e.target.value)} autoFocus />
+      <button className="btn sm pri" onClick={saqla} disabled={band}>
+        {band ? '…' : 'Saqlash'}
+      </button>
+      <button className="btn sm" onClick={() => setTahrir(false)} disabled={band}>Bekor</button>
+      {xato && <div className="hint" style={{ color: 'var(--full)' }}>{xato}</div>}
+    </span>
+  )
+}
+
 function Tashxis({ y, can, yangila }) {
   const [tahrir, setTahrir] = useState(false)
   const [matn, setMatn] = useState(y.tashxis || '')
@@ -1992,7 +2173,7 @@ function TolovTab({ y, can, yangila }) {
         <dt>Kelgan</dt><dd>{sana(y.kirish_sana)}</dd>
         <dt>Reja boʻyicha</dt><dd>{sana(y.reja_chiqish)}</dd>
         {y.haqiqiy_chiqish && (<><dt>Chiqqan</dt><dd>{sana(y.haqiqiy_chiqish)}</dd></>)}
-        <dt>Yotgan kun</dt><dd className="num">{y.yotgan_kun}</dd>
+        <dt>Yotgan sutka</dt><dd className="num">{y.yotgan_kun}</dd>
         <dt>Joyi</dt>
         <dd>{y.xonada ? `${y.xona}-xona · ${y.koyka}-koyka` : 'Joylashtirilmagan'}</dd>
       </dl>
@@ -2191,7 +2372,7 @@ function Joylashtirish({ y, boshJoylar, yop, tugadi }) {
       </>}>
       <div className="karta-bosh">
         <div>
-          <h3>{y.fish}</h3>
+          <h3>{y.fish}{y.otasining_ismi && <> {y.otasining_ismi}</>}</h3>
           <div className="muted">{y.jins === 'erkak' ? 'Erkak' : 'Ayol'} · {y.yosh} yosh</div>
         </div>
       </div>
@@ -2214,6 +2395,15 @@ function Joylashtirish({ y, boshJoylar, yop, tugadi }) {
             ? 'Mos boʻsh joy yoʻq. Xona qoʻshing yoki boshqa bemorni chiqaring.'
             : 'Jinsi mos kelmaydigan xonalar roʻyxatga umuman kirmaydi.'}
         </div>
+        {/* 37_xona_imtiyoz_yosh.sql: boshqa turdagi xonaga oʻtganda */}
+        {y.xonada && joylar.length > 0 && (
+          <div className="hint" style={{ marginTop: 6 }}>
+            Boshqa turdagi xonaga (masalan Standartdan Premiumga) oʻtkazilsa:
+            eski xonada yotilgan sutkalar eski narxda qoladi, qarzi boʻlsa u ham
+            saqlanadi; bugungi sutkadan (bemor kelgan soatdan) yangi xona narxi
+            ishlaydi. Kurs yangidan boshlanmaydi — qolgan kunlari hisoblanadi.
+          </div>
+        )}
       </div>
     </Modal>
   )
@@ -2245,7 +2435,7 @@ function Uzaytirish({ y, kursKun, yop, tugadi }) {
       </>}>
       <div className="karta-bosh">
         <div>
-          <h3>{y.fish}</h3>
+          <h3>{y.fish}{y.otasining_ismi && <> {y.otasining_ismi}</>}</h3>
           <div className="muted">Joriy reja: {sana(y.reja_chiqish)}</div>
         </div>
       </div>

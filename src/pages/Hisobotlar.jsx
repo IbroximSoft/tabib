@@ -563,7 +563,7 @@ function Bemorlar({ d }) {
             <thead>
               <tr>
                 <th>Bemor</th><th>Xona</th><th>Kirgan</th><th>Chiqqan</th>
-                <th className="r">Kun</th><th className="r">Hisob</th>
+                <th className="r">Sutka</th><th className="r">Hisob</th>
                 <th className="r">Toʻlangan</th><th className="r">Qarz</th>
               </tr>
             </thead>
@@ -588,7 +588,7 @@ function Bemorlar({ d }) {
                       ? sana(r.haqiqiy_chiqish)
                       : <span className="muted">{sana(r.reja_chiqish)} (reja)</span>}
                   </td>
-                  <td className="r num" data-l="Kun">{r.yotgan_kun}</td>
+                  <td className="r num" data-l="Sutka">{r.yotgan_kun}</td>
                   <td className="r num" data-l="Hisob">{son(r.umumiy)}</td>
                   <td className="r num" data-l="Toʻlangan"
                     style={{ color: 'var(--free)' }}>{son(r.tolangan)}</td>
@@ -807,7 +807,7 @@ function chopHtml(tab, d, dan, gacha) {
   if (tab === 'bemorlar') {
     return bosh('Bemorlar hisoboti') + jadval(
       [{ n: 'Bemor' }, { n: 'Tel' }, { n: 'Xona' }, { n: 'Kirgan' }, { n: 'Chiqqan' },
-       { n: 'Kun', o: 1 }, { n: 'Hisob', o: 1 }, { n: 'Toʻlangan', o: 1 }, { n: 'Qarz', o: 1 }],
+       { n: 'Sutka', o: 1 }, { n: 'Hisob', o: 1 }, { n: 'Toʻlangan', o: 1 }, { n: 'Qarz', o: 1 }],
       d.bemorlar.map((r) => [r.fish, r.telefon, r.xona, sana(r.kirish_sana),
         r.haqiqiy_chiqish ? sana(r.haqiqiy_chiqish) : '—',
         r.yotgan_kun, son(r.umumiy), son(r.tolangan), son(r.qarz)]))

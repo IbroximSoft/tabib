@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { db, xatoMatni } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Kutish } from '../components/Kutish'
+import { Sahifalash, SAHIFA_HAJMI } from '../components/Sahifalash'
 import { Xabar } from '../components/Modal'
 import { chopEt, kunVaqt } from '../lib/chop'
 import { chekHtml, chekCss } from '../print/chek'
@@ -46,6 +47,10 @@ export default function Tolovlar() {
   const [xato, setXato] = useState('')
   const [xabar, setXabar] = useState('')
   const [tab, setTab] = useState('tolov')
+  /* Jadval 50 talik sahifalarda chiziladi; jami summalar esa
+     butun oraliq boʻyicha hisoblanadi (pastdagi useMemo). */
+  const [sahifa, setSahifa] = useState(0)
+  const [qSahifa, setQSahifa] = useState(0)
 
   const bildir = (m) => { setXabar(m); setTimeout(() => setXabar(''), 4000) }
 
@@ -96,6 +101,11 @@ export default function Tolovlar() {
     }
   }, [korinadi])
 
+  useEffect(() => { setSahifa(0) }, [royxat, qidiruv])
+  useEffect(() => { setQSahifa(0) }, [qarzdorlar])
+  const sahifaQator = korinadi.slice(sahifa * SAHIFA_HAJMI, (sahifa + 1) * SAHIFA_HAJMI)
+  const qarzQator = qarzdorlar.slice(qSahifa * SAHIFA_HAJMI, (qSahifa + 1) * SAHIFA_HAJMI)
+
   const qarzJami = useMemo(
     () => qarzdorlar.reduce((s, r) => s + Number(r.qarz), 0), [qarzdorlar])
 
@@ -116,7 +126,8 @@ export default function Tolovlar() {
         <Kpi v={som(jami.summa)} l="Tushum" rang="g" />
         <Kpi v={jami.soni} l="Toʻlovlar" rang="a" />
         <Kpi v={som(jami.naqd)} l="Naqd" rang="a" />
-        <Kpi v={som(jami.karta + jami.otkazma)} l="Karta / oʻtkazma" rang="b" />
+        <Kpi v={som(jami.karta)} l="Plastik karta" rang="b" />
+        <Kpi v={som(jami.otkazma)} l="Oʻtkazma" rang="b" />
         {jami.qaytarilgan > 0 && <Kpi v={som(jami.qaytarilgan)} l="Qaytarilgan" rang="r" />}
         {qarzJami > 0 && <Kpi v={som(qarzJami)} l="Joriy qarzdorlik" rang="r" />}
       </div>
@@ -180,7 +191,7 @@ export default function Tolovlar() {
                     </tr>
                   </thead>
                   <tbody>
-                    {korinadi.map((r) => {
+                    {sahifaQator.map((r) => {
                       const qayt = Number(r.summa) < 0
                       return (
                       <tr key={r.tolov_id}>
@@ -244,6 +255,9 @@ export default function Tolovlar() {
               </div>
             </div>
           )}
+          {korinadi.length > SAHIFA_HAJMI && (
+            <Sahifalash sahifa={sahifa} jami={korinadi.length} ozgar={setSahifa} />
+          )}
         </>
       ) : (
         <>
@@ -272,7 +286,7 @@ export default function Tolovlar() {
                       </tr>
                     </thead>
                     <tbody>
-                      {qarzdorlar.map((r) => (
+                      {qarzQator.map((r) => (
                         <tr key={r.yotqizish_id}>
                           <td className="bosh">
                             <div className="nm">{r.fish}</div>
@@ -306,6 +320,9 @@ export default function Tolovlar() {
                   </table>
                 </div>
               </div>
+              {qarzdorlar.length > SAHIFA_HAJMI && (
+                <Sahifalash sahifa={qSahifa} jami={qarzdorlar.length} ozgar={setQSahifa} />
+              )}
             </>
           )}
         </>

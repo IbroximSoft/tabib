@@ -24,7 +24,7 @@ const KURS = [
 /* qarovchi_chet_el pastdagi "Qarovchi narxi" kartasida koʻrsatiladi —
    shuning uchun yuqoridagi umumiy roʻyxatga tushmasin
    (34_qarovchi_chet_el.sql) */
-const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el')
+const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el', 'imtiyoz_soat')
 
 /* Admin bera oladigan rollar. "Admin" — eng yuqorisi, huquqlari
    sizniki bilan bir xil (bazadagi nomi super_admin). */
@@ -167,6 +167,14 @@ function Narxlar() {
               izoh={`Kunlik hisob shu songa boʻlinadi — bemor ${kursKun} kundan kam yotsa, faqat yotgan kunlari uchun toʻlaydi.`}
               qiymat={kursKun} birlik="kun" ozgartira={ozgartira}
               saqla={saqlaTarif('kurs_kun', 'Kurs davomiyligi')} />
+            {/* 37_xona_imtiyoz_yosh.sql */}
+            {tMap.imtiyoz_soat && (
+              <NarxQator
+                nomi="Imtiyozli soat"
+                izoh={`Hisob 24 soatlik sutka bilan. Toʻliq sutkadan keyin ${Number(tMap.imtiyoz_soat.qiymat)} soat ichida chiqsa, oʻsha sutka hisoblanmaydi. Masalan 1-kuni 08:00 da kelib, 7-kuni ${String(8 + Math.min(Number(tMap.imtiyoz_soat.qiymat), 15)).padStart(2, '0')}:00 gacha chiqsa — 6 sutka.`}
+                qiymat={Number(tMap.imtiyoz_soat.qiymat)} birlik="soat" ozgartira={ozgartira}
+                saqla={saqlaTarif('imtiyoz_soat', 'Imtiyozli soat')} />
+            )}
           </div>
         </div>
       )}
