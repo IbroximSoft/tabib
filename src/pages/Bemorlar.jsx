@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { db, amal, xatoMatni } from '../lib/supabase'
+import { db, amal, xatoMatni, qidiruvRaqami } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Kutish } from '../components/Kutish'
 import { Sahifalash, SAHIFA_HAJMI } from '../components/Sahifalash'
@@ -50,6 +50,49 @@ const faqatRaqam = (s) => String(s || '').replace(/\D/g, '')
 /* PostgREST filtriga tushadigan belgilarni tozalaymiz */
 const tozala = (s) => s.replace(/[(),*"\\]/g, ' ').trim()
 
+/* ---- Tezlik uchun xotira (sahifa yopilsa ham saqlanadi) ----
+   Sahifaga qaytganda oxirgi roʻyxat DARHOL koʻrsatiladi, yangisi
+   esa fonda keladi. Maʼlumot oʻzgarsa (toʻlov, chiqarish …)
+   roʻyxat baribir qayta soʻraladi — xotira faqat kutishni yashiradi. */
+const KESH = new Map()          // filtr → { d, count }
+const KESH_MAX = 40
+let keshFaol = null             // barcha yotganlar (koyka bandligi uchun)
+let keshRef = null              // boʻlimlar, koykalar, kurs kuni
+function keshYoz(kalit, qiymat) {
+  KESH.delete(kalit)
+  KESH.set(kalit, qiymat)
+  if (KESH.size > KESH_MAX) KESH.delete(KESH.keys().next().value)
+}
+
+/* Ekrandagi filtr → serverga ketadigan soʻrov */
+function filtrQur(f) {
+  return {
+    holat: f.holat === 'xonasiz' ? 'yotmoqda' : f.holat || undefined,
+    bolim_id: f.bolim_id || undefined,
+    jins: f.jins || undefined,
+    qarzdor: f.qarzdor === '' ? undefined : f.qarzdor === 'ha',
+    q: f.q ? tozala(f.q) : undefined,
+    dan: f.sana || undefined,
+    gacha: f.sana || undefined,
+    xonada: f.holat === 'xonasiz' ? false : undefined,
+    hajm: SAHIFA_HAJMI,
+    sahifa: f.sahifa
+  }
+}
+
+/* Qidiruv — serverdagi bilan bir xil qoida, lekin shu zahoti
+   (javob kelguncha koʻrinib turgan roʻyxatni darrov suzib beradi) */
+function mosmi(y, matn) {
+  const t = matn.trim().toLowerCase()
+  if (!t) return true
+  const raqam = qidiruvRaqami(t)
+  const tel = String(y.telefon || '').replace(/\D/g, '')
+  if (raqam) return tel.includes(raqam) || String(y.telefon || '').toLowerCase().includes(t)
+  return `${y.fish || ''}`.toLowerCase().includes(t)
+    || String(y.otasining_ismi || '').toLowerCase().includes(t)
+    || String(y.telefon || '').toLowerCase().includes(t)
+}
+
 const HOLATLAR = [
   { k: 'yotmoqda', n: 'Yotmoqda' },
   { k: 'xonasiz', n: 'Xonasiz' },
@@ -79,8 +122,10 @@ export default function Bemorlar() {
   const [jami, setJami] = useState(0)
   const [qidiruv, setQidiruv] = useState('')
   const [royxat, setRoyxat] = useState(null)
-  const [faol, setFaol] = useState([])          // barcha yotayotganlar — koyka bandligi uchun
-  const [ref, setRef] = useState({ bolimlar: [], koykalar: [], kursKun: 10 })
+  const [faol, setFaol] = useState(() => keshFaol || [])   // barcha yotayotganlar — koyka bandligi uchun
+  const [ref, setRef] = useState(() => keshRef || { bolimlar: [], koykalar: [], kursKun: 10 })
+  const [yuklanmoqda, setYuklanmoqda] = useState(false)
+  const soRef = useRef(0)                       // eng oxirgi soʻrov raqami
   const [xato, setXato] = useState('')
   const [modal, setModal] = useState(null)      // {tur, yozuv}
   const [xabar, setXabar] = useState('')
@@ -92,7 +137,7 @@ export default function Bemorlar() {
 
   /* qidiruvni kechiktirib yuboramiz */
   useEffect(() => {
-    const t = setTimeout(() => setF((x) => ({ ...x, q: qidiruv })), 300)
+    const t = setTimeout(() => setF((x) => ({ ...x, q: qidiruv })), 250)
     return () => clearTimeout(t)
   }, [qidiruv])
 
@@ -103,45 +148,69 @@ export default function Bemorlar() {
       const [b, k, t] = await Promise.all([db.bolimlar(), db.koykalar(), db.tariflar()])
       if (bekor) return
       const kurs = (t.data || []).find((x) => x.kalit === 'kurs_kun')
-      setRef({
+      keshRef = {
         bolimlar: b.data || [],
         koykalar: k.data || [],
         kursKun: kurs ? Number(kurs.qiymat) : 10
-      })
+      }
+      setRef(keshRef)
     })()
     return () => { bekor = true }
   }, [])
 
-  /* ro'yxat */
-  const yukla = useCallback(async () => {
-    setXato('')
-    const filtr = {
-      holat: f.holat === 'xonasiz' ? 'yotmoqda' : f.holat || undefined,
-      bolim_id: f.bolim_id || undefined,
-      jins: f.jins || undefined,
-      qarzdor: f.qarzdor === '' ? undefined : f.qarzdor === 'ha',
-      q: f.q ? tozala(f.q) : undefined,
-      dan: f.sana || undefined,
-      gacha: f.sana || undefined,
-      xonada: f.holat === 'xonasiz' ? false : undefined,
-      hajm: SAHIFA_HAJMI,
-      sahifa: f.sahifa
+  /* Barcha yotganlar — koyka bandligi va ochiq kartani yangilash
+     uchun. Filtr oʻzgarganda EMAS, faqat sahifa ochilganda va
+     biror amaldan keyin soʻraladi. */
+  const faolYukla = useCallback(async () => {
+    const a = await db.yotqizishlar({ holat: 'yotmoqda' })
+    const aData = a.error ? (keshFaol || []) : (a.data || [])
+    if (!a.error) keshFaol = aData
+    setFaol(aData)
+    return aData
+  }, [])
+
+  /* ro'yxat — joriy sahifa */
+  const yukla = useCallback(async ({ faolHam = false } = {}) => {
+    const filtr = filtrQur(f)
+    const kalit = JSON.stringify(filtr)
+    const so = ++soRef.current
+    /* xotirada bor boʻlsa — darhol koʻrsatamiz */
+    const eski = KESH.get(kalit)
+    if (eski) { setRoyxat(eski.d); setJami(eski.count) }
+    setYuklanmoqda(true)
+    const [r, aData] = await Promise.all([
+      db.yotqizishlar(filtr),
+      faolHam ? faolYukla() : Promise.resolve(null)
+    ])
+    const a = aData || faol
+    if (so !== soRef.current) return { d: r.data || [], a }   // eskirgan javob
+    setYuklanmoqda(false)
+    if (r.error) {
+      if (!eski) { setXato(xatoMatni(r.error)); setRoyxat([]) }
+      else bildir(xatoMatni(r.error))
+      return { d: [], a }
     }
-    const [r, a] = await Promise.all([db.yotqizishlar(filtr), db.yotqizishlar({ holat: 'yotmoqda' })])
-    if (r.error) { setXato(xatoMatni(r.error)); setRoyxat([]); return { d: [], a: [] } }
+    setXato('')
     const d = r.data || []
-    const aData = a.data || []
     /* bemor chiqarilib, oxirgi sahifa boʻshab qolsa — oldingisiga */
     if (d.length === 0 && f.sahifa > 0 && (r.count || 0) > 0) {
       sahifaga(Math.max(0, Math.ceil(r.count / SAHIFA_HAJMI) - 1))
-      return { d, a: aData }
+      return { d, a }
     }
-    setJami(r.count ?? d.length)
+    const count = r.count ?? d.length
+    keshYoz(kalit, { d, count })
+    setJami(count)
     setRoyxat(d)
-    setFaol(aData)
-    return { d, a: aData }
-  }, [f])
+    return { d, a }
+  }, [f]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* Yangilash tugmasi va har qanday amaldan keyin — xotira tozalanadi */
+  const toliqYangila = useCallback(() => {
+    KESH.clear()
+    return yukla({ faolHam: true })
+  }, [yukla])
+
+  useEffect(() => { faolYukla() }, [faolYukla])
   useEffect(() => { yukla() }, [yukla])
 
   /* Xonalar ekranidan kelgan buyruq: bemorni qidirish yoki
@@ -207,7 +276,7 @@ export default function Bemorlar() {
       .sort((a, b) => String(a.xona).localeCompare(String(b.xona), 'uz', { numeric: true }))
   }, [ref.koykalar, bandKoyka, xonaJins, bolimMap])
 
-  const yopVaYangila = (m) => { setModal(null); if (m) bildir(m); yukla() }
+  const yopVaYangila = (m) => { setModal(null); if (m) bildir(m); toliqYangila() }
   /* Modalni yopmasdan yangilash — toʻlov qabul qilinganda kerak:
      buxgalter chekni koʻrib turib yana chiqara olsin.
      MUHIM: faqat fon roʻyxatini emas, OCHIQ TURGAN modalning "y"
@@ -216,7 +285,7 @@ export default function Bemorlar() {
      qolaverardi (modal yopib-qayta ochilgandagina toʻgʻrilanardi). */
   const yangila = async (m) => {
     if (m) bildir(m)
-    const { d, a } = await yukla()
+    const { d, a } = await toliqYangila()
     setModal((cur) => {
       if (!cur || !cur.yozuv) return cur
       const yangi = a.find((x) => x.yotqizish_id === cur.yozuv.yotqizish_id)
@@ -224,6 +293,17 @@ export default function Bemorlar() {
       return yangi ? { ...cur, yozuv: yangi } : cur
     })
   }
+
+  /* Yozilayotgan qidiruv hali serverga ketmagan boʻlsa ham,
+     koʻrinib turgan roʻyxat shu zahoti suziladi */
+  const korinadi = useMemo(() => {
+    if (!royxat) return royxat
+    if (qidiruv.trim() === (f.q || '').trim()) return royxat
+    /* shu matn bilan avval qidirilgan boʻlsa — xotiradan */
+    const eski = KESH.get(JSON.stringify(filtrQur({ ...f, q: qidiruv, sahifa: 0 })))
+    if (eski) return eski.d
+    return royxat.filter((y) => mosmi(y, qidiruv))
+  }, [royxat, qidiruv, f.q])
 
   if (xato) return <div className="alert err"><span>▲</span><div>{xato}</div></div>
 
@@ -237,10 +317,17 @@ export default function Bemorlar() {
           <input
             value={qidiruv}
             onChange={(e) => setQidiruv(e.target.value)}
-            placeholder="Ism yoki telefon boʻyicha qidirish"
+            placeholder="Ism, otasining ismi yoki telefon"
             type="search"
           />
         </div>
+        <button type="button" className={`btn icon yangila-t${yuklanmoqda ? ' aylan' : ''}`}
+          onClick={() => toliqYangila()} title="Yangilash" aria-label="Roʻyxatni yangilash">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
+          </svg>
+        </button>
         <span className="sp" />
         {can('royxat') && (
           <button className="btn pri" onClick={() => setModal({ tur: 'yangi' })}>
@@ -286,9 +373,9 @@ export default function Bemorlar() {
       </div>
 
       {/* ---------- ro'yxat ---------- */}
-      {!royxat ? <Kutish /> : royxat.length === 0 ? (
+      {!korinadi ? <Kutish /> : korinadi.length === 0 ? (
         <div className="todo">
-          Bu filtr boʻyicha bemor topilmadi.
+          {yuklanmoqda ? 'Qidirilmoqda…' : 'Bu filtr boʻyicha bemor topilmadi.'}
           {f.sana && f.holat !== '' && <> Chiqib ketganlarni ham koʻrish uchun „Hammasi“ni tanlang.</>}
         </div>
       ) : (
@@ -307,7 +394,7 @@ export default function Bemorlar() {
                 </tr>
               </thead>
               <tbody>
-                {royxat.map((y) => (
+                {korinadi.map((y) => (
                   <tr key={y.yotqizish_id} onClick={() => setModal({ tur: 'karta', yozuv: y })}>
                     <td className="bosh">
                       <div className="nm">
@@ -350,7 +437,7 @@ export default function Bemorlar() {
         </div>
       )}
 
-      {royxat && royxat.length > 0 && (
+      {korinadi && korinadi.length > 0 && korinadi === royxat && (
         <Sahifalash sahifa={f.sahifa} jami={jami} ozgar={sahifaga} />
       )}
 

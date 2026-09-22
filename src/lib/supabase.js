@@ -84,25 +84,11 @@ export const db = {
 
   /* f.hajm berilsa — faqat bitta sahifa (f.sahifa, 0 dan) va umumiy son
      (javobdagi count) qaytadi. Berilmasa — hammasi, avvalgidek. */
-  yotqizishlar: (f = {}) => {
-    let q = supabase.from('v_yotqizishlar')
-      .select('*', f.hajm ? { count: 'exact' } : undefined)
-    if (f.holat) q = q.eq('holat', f.holat)
-    if (f.xonada === false) q = q.eq('xonada', false)
-    if (f.bolim_id) q = q.eq('bolim_id', f.bolim_id)
-    if (f.roli) q = q.eq('roli', f.roli)
-    if (f.jins) q = q.eq('jins', f.jins)
-    if (f.qarzdor === true) q = q.eq('qarzdor', true)
-    if (f.qarzdor === false) q = q.eq('qarzdor', false)
-    if (f.dan) q = q.gte('kirish_sana', f.dan)
-    if (f.gacha) q = q.lte('kirish_sana', f.gacha)
-    if (f.q) q = q.or(`fish.ilike.%${f.q}%,telefon.ilike.%${f.q}%`)
-    q = q.order('kirish_sana', { ascending: false })
-    if (f.hajm) {
-      const bosh = (f.sahifa || 0) * f.hajm
-      q = q.order('yotqizish_id', { ascending: false }).range(bosh, bosh + f.hajm - 1)
-    }
-    return q
+  yotqizishlar: async (f = {}) => {
+    const r = await yotqizishlarSorov(f, true)
+    /* 39_telefon_qidiruv.sql hali ishga tushmagan boʻlsa — eski usulda */
+    if (r.error && /telefon_raqam/.test(r.error.message || '')) return yotqizishlarSorov(f, false)
+    return r
   },
 
   qarzdorlar: () => supabase.from('v_qarzdorlar').select('*'),
@@ -584,4 +570,45 @@ export async function authHisobOch(email, parol) {
   const id = data?.user?.id
   if (!id) throw new Error('Hisob ochildi, lekin id qaytmadi.')
   return id
+}
+
+/* ============================================================
+   Bemorlar roʻyxati soʻrovi.
+   Qidiruv: ism-familiya, otasining ismi yoki telefon.
+   Raqam yozilsa (masalan "93 246" yoki "932469551") — faqat
+   raqamlar solishtiriladi, boʻsh joy va "+998" farq qilmaydi
+   (39_telefon_qidiruv.sql dagi telefon_raqam ustuni orqali).
+   ============================================================ */
+export function qidiruvRaqami(matn) {
+  const t = String(matn || '').trim()
+  if (!/^[\d\s+()-]+$/.test(t)) return null
+  let r = t.replace(/\D/g, '')
+  if (r.length > 9 && r.startsWith('998')) r = r.slice(3)
+  return r.length >= 2 ? r : null
+}
+
+function yotqizishlarSorov(f, raqamUstun) {
+  let q = supabase.from('v_yotqizishlar')
+    .select('*', f.hajm ? { count: 'exact' } : undefined)
+  if (f.holat) q = q.eq('holat', f.holat)
+  if (f.xonada === false) q = q.eq('xonada', false)
+  if (f.bolim_id) q = q.eq('bolim_id', f.bolim_id)
+  if (f.roli) q = q.eq('roli', f.roli)
+  if (f.jins) q = q.eq('jins', f.jins)
+  if (f.qarzdor === true) q = q.eq('qarzdor', true)
+  if (f.qarzdor === false) q = q.eq('qarzdor', false)
+  if (f.dan) q = q.gte('kirish_sana', f.dan)
+  if (f.gacha) q = q.lte('kirish_sana', f.gacha)
+  if (f.q) {
+    const raqam = qidiruvRaqami(f.q)
+    if (raqam && raqamUstun) q = q.or(`telefon_raqam.ilike.%${raqam}%,telefon.ilike.%${f.q}%`)
+    else if (raqam) q = q.ilike('telefon', `%${raqam}%`)
+    else q = q.or(`fish.ilike.%${f.q}%,otasining_ismi.ilike.%${f.q}%,telefon.ilike.%${f.q}%`)
+  }
+  q = q.order('kirish_sana', { ascending: false })
+  if (f.hajm) {
+    const bosh = (f.sahifa || 0) * f.hajm
+    q = q.order('yotqizish_id', { ascending: false }).range(bosh, bosh + f.hajm - 1)
+  }
+  return q
 }

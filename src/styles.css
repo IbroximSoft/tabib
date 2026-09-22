@@ -685,3 +685,8 @@ input.mini:focus{border-color:var(--accent)}
 .sahifalash-r.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .sahifalash-n{padding:0 4px}
 @media(max-width:520px){.sahifalash{justify-content:center}}
+
+/* ---------------- Bemorlar: yangilash tugmasi ---------------- */
+.yangila-t{display:inline-flex;align-items:center;justify-content:center;height:38px;width:38px;flex:none}
+.yangila-t.aylan svg{animation:yangila-aylan .8s linear infinite}
+@keyframes yangila-aylan{to{transform:rotate(360deg)}}
