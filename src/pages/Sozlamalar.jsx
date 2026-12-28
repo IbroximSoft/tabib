@@ -24,7 +24,7 @@ const KURS = [
 /* qarovchi_chet_el pastdagi "Qarovchi narxi" kartasida koʻrsatiladi —
    shuning uchun yuqoridagi umumiy roʻyxatga tushmasin
    (34_qarovchi_chet_el.sql) */
-const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el', 'imtiyoz_soat')
+const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el', 'imtiyoz_soat', 'muolaja_soat')
 
 /* Admin bera oladigan rollar. "Admin" — eng yuqorisi, huquqlari
    sizniki bilan bir xil (bazadagi nomi super_admin). */
@@ -146,7 +146,7 @@ function Narxlar() {
         <div className="narx-royxat">
           {KURS.filter((x) => tMap[x.k]).map((x) => (
             <NarxQator key={x.k} nomi={x.n} izoh={x.i}
-              qiymat={Number(tMap[x.k].qiymat)} ozgartira={ozgartira}
+              qiymat={Number(tMap[x.k].qiymat)} kursKun={kursKun} ozgartira={ozgartira}
               saqla={saqlaTarif(x.k, x.n)} />
           ))}
           {boshqa.map((t) => (
@@ -167,11 +167,21 @@ function Narxlar() {
               izoh={`Kunlik hisob shu songa boʻlinadi — bemor ${kursKun} kundan kam yotsa, faqat yotgan kunlari uchun toʻlaydi.`}
               qiymat={kursKun} birlik="kun" ozgartira={ozgartira}
               saqla={saqlaTarif('kurs_kun', 'Kurs davomiyligi')} />
+            {/* 41_yarim_kun.sql */}
+            {tMap.muolaja_soat && (
+              <NarxQator
+                nomi="Muolaja chegarasi"
+                izoh={`Kuniga 2 ta muolaja, 1 tasi yarim kun. Soat ${Number(tMap.muolaja_soat.qiymat)}:00 gacha ketsa — oxirgi kuni yarim, keyin ketsa toʻliq. Shu soatdan keyin kelsa — kelgan kuni yarim.`}
+                qiymat={Number(tMap.muolaja_soat.qiymat)} birlik="soat" ozgartira={ozgartira}
+                saqla={async (n) => (n >= 1 && n <= 23 && Number.isInteger(n))
+                  ? saqlaTarif('muolaja_soat', 'Muolaja chegarasi')(n)
+                  : 'Soat 1 dan 23 gacha butun son boʻlsin.'} />
+            )}
             {/* 37_xona_imtiyoz_yosh.sql */}
             {tMap.imtiyoz_soat && (
               <NarxQator
                 nomi="Imtiyozli soat"
-                izoh={`Hisob 24 soatlik sutka bilan. Toʻliq sutkadan keyin ${Number(tMap.imtiyoz_soat.qiymat)} soat ichida chiqsa, oʻsha sutka hisoblanmaydi. Masalan 1-kuni 08:00 da kelib, 7-kuni ${String(8 + Math.min(Number(tMap.imtiyoz_soat.qiymat), 15)).padStart(2, '0')}:00 gacha chiqsa — 6 sutka.`}
+                izoh={`${tMap.muolaja_soat ? 'Faqat eski qoidadagi bemorlar va dam olish kunlari uchun. ' : ''}Hisob 24 soatlik sutka bilan. Toʻliq sutkadan keyin ${Number(tMap.imtiyoz_soat.qiymat)} soat ichida chiqsa, oʻsha sutka hisoblanmaydi. Masalan 1-kuni 08:00 da kelib, 7-kuni ${String(8 + Math.min(Number(tMap.imtiyoz_soat.qiymat), 15)).padStart(2, '0')}:00 gacha chiqsa — 6 sutka.`}
                 qiymat={Number(tMap.imtiyoz_soat.qiymat)} birlik="soat" ozgartira={ozgartira}
                 saqla={saqlaTarif('imtiyoz_soat', 'Imtiyozli soat')} />
             )}
@@ -202,7 +212,7 @@ function Narxlar() {
                 key={t.turi}
                 nomi={t.turi}
                 izoh={`${t.xona_soni} xona · ${t.koyka_soni} koyka${t.xonalar ? ' · ' + t.xonalar : ''}`}
-                qiymat={Number(t.narx)}
+                qiymat={Number(t.narx)} kursKun={kursKun}
                 ozgartira={ozgartira}
                 saqla={async (yangi) => {
                   const { error } = await amal.xonaTuriNarx(t.turi, yangi)
@@ -294,7 +304,7 @@ function Narxlar() {
                 key={t.turi}
                 nomi={t.turi}
                 izoh={`${t.xona_soni} xona · ${t.koyka_soni} koyka${t.xonalar ? ' · ' + t.xonalar : ''}`}
-                qiymat={Number(t.qarovchi_narxi)}
+                qiymat={Number(t.qarovchi_narxi)} kursKun={kursKun}
                 ozgartira={damOzgartira}
                 saqla={async (yangi) => {
                   const { error } = await amal.xonaTuriQarovchiNarx(t.turi, yangi)
@@ -350,6 +360,7 @@ function Narxlar() {
       <div className="muted" style={{ maxWidth: '64ch' }}>
         Narx oʻzgarishi faqat <b>keyingi</b> qabullarga taʼsir qiladi. Allaqachon
         roʻyxatga olingan bemorlarning hisobi oʻsha kungi narx boʻyicha qolaveradi.
+        Faqat <b>kurs davomiyligi</b>, <b>muolaja chegarasi</b> va <b>imtiyozli soat</b> hozir yotganlarga ham darhol taʼsir qiladi.
       </div>
 
       <Xabar matn={xabar} />
@@ -358,13 +369,17 @@ function Narxlar() {
 }
 
 /* ---------------- bitta narx qatori ---------------- */
-function NarxQator({ nomi, izoh, qiymat, birlik = 'soʻm', ozgartira, saqla }) {
+/* kursKun berilsa — bu narx BUTUN KURS uchun ekani va kuniga qancha
+   chiqishi yozib turiladi (kunlik narx adashib yozilmasin) */
+function NarxQator({ nomi, izoh, qiymat, kursKun, birlik = 'soʻm', ozgartira, saqla }) {
   const [tahrir, setTahrir] = useState(false)
   const [qiy, setQiy] = useState(String(qiymat))
   const [band, setBand] = useState(false)
   const [xato, setXato] = useState('')
 
   useEffect(() => { setQiy(String(qiymat)) }, [qiymat])
+
+  const kuniga = kursKun > 0 ? Math.round(Number(tahrir ? qiy : qiymat) / kursKun) : 0
 
   async function yubor() {
     const n = Number(qiy)
@@ -381,6 +396,9 @@ function NarxQator({ nomi, izoh, qiymat, birlik = 'soʻm', ozgartira, saqla }) {
       <div className="body">
         <b>{nomi}</b>
         {izoh && <div className="muted">{izoh}</div>}
+        {kuniga > 0 && (
+          <div className="muted">{kursKun} kunlik kurs narxi — kuniga ≈ <b>{som(kuniga)}</b></div>
+        )}
         {xato && <div style={{ color: 'var(--full)', fontSize: 12.5, marginTop: 3 }}>{xato}</div>}
       </div>
 

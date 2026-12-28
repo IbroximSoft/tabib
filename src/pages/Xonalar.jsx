@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { db, amal, xatoMatni } from '../lib/supabase'
+import { db, amal, xatoMatni, kunMatn } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Kutish } from '../components/Kutish'
 import Modal, { Xabar } from '../components/Modal'
@@ -52,7 +52,9 @@ export default function Xonalar() {
       return
     }
     setXonalar(x.data || [])
-    setKoykalar(k.data || [])
+    const otasi = new Map((y.data || []).map((r) => [r.yotqizish_id, r]))
+    setKoykalar((k.data || []).map((r) => ({ ...r, otasining_ismi: otasi.get(r.yotqizish_id)?.otasining_ismi,
+      yarim_kun: otasi.get(r.yotqizish_id)?.yarim_kun, hisob_kun: otasi.get(r.yotqizish_id)?.hisob_kun })))
     setBolimlar(b.data || [])
     setTurlar(t.data || [])
     /* xonaga hali joylashtirilmagan bemorlar — boʻsh joyga bosilganda taklif qilinadi */
@@ -289,12 +291,12 @@ function XonaKart({ x, koykalar, rol, can, bemorga, boshga, tamirga, tahrir }) {
             <span className="koyka-raqam">{k.koyka}</span>
             <span className={`dot ${k.jins}`} />
             <div className="body">
-              <div className="nm">{k.fish}</div>
+              <div className="nm">{k.fish}{k.otasining_ismi && <> {k.otasining_ismi}</>}</div>
               <div className="sb">
                 {k.roli !== 'bemor' && (k.roli === 'farzand' ? 'Farzand · ' : 'Qarovchi · ')}
                 {k.tasdiqlanmagan
                   ? `muddati ${sana(k.reja_chiqish)} da tugagan`
-                  : `${k.yotgan_kun}-sutka · ${sana(k.reja_chiqish)} gacha`}
+                  : `${k.yarim_kun ? `${kunMatn(k)} kun` : `${k.yotgan_kun}-sutka`} · ${sana(k.reja_chiqish)} gacha`}
               </div>
             </div>
             {can('pul') && Number(k.qarz) > 0 && <span className="pill full">qarz</span>}
@@ -375,7 +377,7 @@ function BoshJoy({ k, xonasizlar, joylay, yop, joylash, yangi }) {
                 disabled={band !== null} onClick={() => bosildi(y)}>
                 <span className={`dot ${y.jins}`} />
                 <div className="body">
-                  <div className="nm">{y.fish}</div>
+                  <div className="nm">{y.fish}{y.otasining_ismi && <> {y.otasining_ismi}</>}</div>
                   <div className="sb">
                     {y.roli !== 'bemor' && (y.roli === 'farzand' ? 'Farzand · ' : 'Qarovchi · ')}
                     {y.yosh} yosh · {sana(y.kirish_sana)} dan
@@ -419,7 +421,7 @@ function KoykaKarta({ k, can, yop, ochish }) {
       </>}>
       <div className="karta-bosh">
         <div>
-          <h3>{k.fish}</h3>
+          <h3>{k.fish}{k.otasining_ismi && <> {k.otasining_ismi}</>}</h3>
           <div className="muted">
             {k.jins === 'erkak' ? 'Erkak' : 'Ayol'}
             {k.roli !== 'bemor' && ` · ${k.roli === 'farzand' ? 'Farzand' : 'Qarovchi'}`}
@@ -436,7 +438,7 @@ function KoykaKarta({ k, can, yop, ochish }) {
         <dt>Boʻlim</dt><dd>{k.bolim}</dd>
         <dt>Kirgan</dt><dd>{sana(k.kirish_sana)}</dd>
         <dt>Reja boʻyicha</dt><dd>{sana(k.reja_chiqish)}</dd>
-        <dt>Yotgan sutka</dt><dd className="num">{k.yotgan_kun}</dd>
+        <dt>{k.yarim_kun ? 'Yotgan kun' : 'Yotgan sutka'}</dt><dd className="num">{kunMatn(k)}</dd>
         {can('pul') && (<>
           <dt>Qarz</dt>
           <dd className="num" style={{ color: Number(k.qarz) > 0 ? 'var(--full)' : 'var(--ink-3)' }}>

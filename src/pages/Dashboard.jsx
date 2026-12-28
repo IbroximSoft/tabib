@@ -149,7 +149,7 @@ function Toliq() {
             <tbody>
               {qarzdorlar.map((q) => (
                 <tr key={q.yotqizish_id}>
-                  <td className="bosh" style={{ fontWeight: 500 }}>{q.fish}</td>
+                  <td className="bosh" style={{ fontWeight: 500 }}>{q.fish}{q.otasining_ismi && <> {q.otasining_ismi}</>}</td>
                   <td className="num" data-l="Xona">{q.xona}</td>
                   <td className="r num" data-l="Umumiy">{son(q.umumiy)}</td>
                   <td className="r num" data-l="Toʻlangan"
@@ -321,7 +321,7 @@ function Kassa() {
                   {qarzdorlar.map((q) => (
                     <tr key={q.yotqizish_id}>
                       <td className="bosh">
-                        <div className="nm">{q.fish}</div>
+                        <div className="nm">{q.fish}{q.otasining_ismi && <> {q.otasining_ismi}</>}</div>
                         <div className="sb num muted">{q.telefon}</div>
                       </td>
                       <td className="num" data-l="Xona">{q.xona}</td>
@@ -391,7 +391,7 @@ function Kassa() {
                   return (
                   <tr key={t.tolov_id}>
                     <td className="bosh">
-                      <div className="nm">{t.fish}</div>
+                      <div className="nm">{t.fish}{t.otasining_ismi && <> {t.otasining_ismi}</>}</div>
                       <div className="sb num muted">{t.chek_raqam}</div>
                       {qayt && <span className="pill partial">Qaytarildi</span>}
                     </td>
@@ -465,7 +465,7 @@ function BugunKetadi({ royxat, pul, ochish }) {
     return (
       <div className="narx-qator" key={r.yotqizish_id}>
         <div className="body">
-          <b>{r.fish}</b>
+          <b>{r.fish}{r.otasining_ismi && <> {r.otasining_ismi}</>}</b>
           <div className="muted">
             {r.telefon || 'raqam yoʻq'}
             {r.xonada ? ` · ${r.xona}-xona · ${r.koyka}-koyka` : ' · xona yoʻq'}
@@ -559,7 +559,7 @@ function DamTugaydi({ royxat, pul, ochish }) {
     return (
       <div className="narx-qator" key={r.yotqizish_id}>
         <div className="body">
-          <b>{r.fish}</b>
+          <b>{r.fish}{r.otasining_ismi && <> {r.otasining_ismi}</>}</b>
           <div className="muted">
             {r.telefon || 'raqam yoʻq'}
             {r.xonada ? ` · ${r.xona}-xona · ${r.koyka}-koyka` : ' · xona yoʻq'}

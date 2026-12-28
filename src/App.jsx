@@ -2,13 +2,15 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth, sahifaOchiq } from './lib/auth'
 import Layout from './components/Layout'
 import { Kutish } from './components/Kutish'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import Login from './pages/Login'
 
 /* Sahifalar kerak boʻlganda yuklanadi — dastur birinchi ochilishda
    yengilroq boʻladi. Yangi versiya chiqqanda eski oynada sahifa
    fayli topilmasa, oyna bir marta oʻzi yangilanadi. */
+const SAHIFA_FAYL = []
 function kechYukla(f) {
+  SAHIFA_FAYL.push(f)
   return lazy(() => f().then((m) => {
     try { sessionStorage.removeItem('tabib_qayta') } catch { /* yoʻq */ }
     return m
@@ -30,6 +32,16 @@ const Xonalar = kechYukla(() => import('./pages/Xonalar'))
 const Bronlar = kechYukla(() => import('./pages/Bronlar'))
 const Tolovlar = kechYukla(() => import('./pages/Tolovlar'))
 const Hisobotlar = kechYukla(() => import('./pages/Hisobotlar'))
+
+/* Birinchi sahifa ochilib boʻlgach qolganlari fonda yuklab qoʻyiladi —
+   boʻlimga oʻtganda kutilmaydi */
+function OldindanYukla() {
+  useEffect(() => {
+    const t = setTimeout(() => SAHIFA_FAYL.forEach((f) => f().catch(() => {})), 2500)
+    return () => clearTimeout(t)
+  }, [])
+  return null
+}
 
 /* Rol berilmagan xodim uchun */
 function HuquqYoq() {
@@ -53,7 +65,7 @@ function Himoyalangan() {
   if (yuklanmoqda) return <Kutish />
   if (!session) return <Navigate to="/login" replace />
   if (!rol) return <HuquqYoq />
-  return <Layout />
+  return <><OldindanYukla /><Layout /></>
 }
 
 /* Sahifa roliga ochiqmi. Manzilni qo'lda yozib kirishning oldini

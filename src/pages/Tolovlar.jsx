@@ -78,7 +78,7 @@ export default function Tolovlar() {
     const s = qidiruv.trim().toLowerCase()
     if (!s) return royxat || []
     return (royxat || []).filter((r) =>
-      `${r.fish} ${r.telefon} ${r.chek_raqam} ${r.xona}`.toLowerCase().includes(s))
+      `${r.fish} ${r.otasining_ismi || ''} ${r.telefon} ${r.chek_raqam} ${r.xona}`.toLowerCase().includes(s))
   }, [royxat, qidiruv])
 
   /* Manfiy qator — bemorga qaytarilgan pul (24_qaytarish.sql).
@@ -203,7 +203,7 @@ export default function Tolovlar() {
                         <td data-l="Bemor">
                           <button className="matn" onClick={() =>
                             nav('/bemorlar', { state: { qidir: r.telefon } })}>
-                            {r.fish}
+                            {r.fish}{r.otasining_ismi && <> {r.otasining_ismi}</>}
                           </button>
                           <div className="sb num">{r.telefon}</div>
                         </td>
@@ -289,7 +289,7 @@ export default function Tolovlar() {
                       {qarzQator.map((r) => (
                         <tr key={r.yotqizish_id}>
                           <td className="bosh">
-                            <div className="nm">{r.fish}</div>
+                            <div className="nm">{r.fish}{r.otasining_ismi && <> {r.otasining_ismi}</>}</div>
                             <div className="sb num">{r.telefon}</div>
                           </td>
                           <td data-l="Xona">{r.xona}</td>

@@ -89,7 +89,7 @@ ${q('Jami', pul2(c.kurs_summa), 'jami')}
 
 <div class="ch"></div>
 <div class="bosh">${qaytarish ? 'Qaytarish' : 'To‘lov'}</div>
-${q('Yotgan sutka', String(c.yotgan_kun ?? ''))}
+${q('Yotgan kun', String(c.yotgan_kun ?? '').replace('.', ','))}
 ${q('Hisoblangan', pul2(c.umumiy))}
 ${qaytarish ? '' : q('Chegirma', pul2(0))}
 ${q(qaytarish ? 'Qaytarilgan summa' : 'Shu to‘lov', pul2(summa), 'jami')}

@@ -60,6 +60,9 @@ export function xatoMatni(e) {
     if (/xodim_yashir|yashirin_bormi/.test(m))
       return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
            + '25_yashirin_admin.sql faylini ishga tushiring.'
+    if (/bemor_tahrir|tugilgan_yil_yoz|tolov_usul_tuzat|dam_kun_/.test(m))
+      return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
+           + '40_mijoz_talablari.sql faylini ishga tushiring.'
     if (/bemor_ochir|xona_tahrir|xona_koyka/.test(m))
       return 'Oʻchirish va tahrirlash funksiyalari bazada hali yoʻq. Supabase → SQL '
            + 'Editor da 26_tahrir_ochirish.sql faylini ishga tushiring.'
@@ -132,6 +135,10 @@ export const db = {
   },
 
   tariflar: () => supabase.from('tariflar').select('*'),
+
+  damKunlari: (yotqizishId) =>
+    supabase.from('dam_kunlari').select('id, sana, narx, kim')
+      .eq('yotqizish_id', yotqizishId).is('bekor_vaqt', null).order('sana'),
 
   bolimHisoboti: () => supabase.from('v_bolim_hisoboti').select('*'),
 
@@ -230,6 +237,36 @@ export const amal = {
       p_kvartira: p.kvartira || null,
       p_fuqaroligi: p.fuqaroligi || null
     }),
+
+  /* ---- 40_mijoz_talablari.sql ----
+     Formadagi hamma maydon aynan yoziladi (boʻshatilgani boʻshaydi) */
+  bemorTahrir: (yotqizishId, p) =>
+    supabase.rpc('bemor_tahrir', {
+      p_yotqizish: yotqizishId,
+      p_familiya: p.familiya,
+      p_ism: p.ism,
+      p_otasining_ismi: p.otasining_ismi || null,
+      p_tugilgan_sana: p.tugilgan_sana || null,
+      p_tugilgan_yil: p.tugilgan_yil ? Number(p.tugilgan_yil) : null,
+      p_viloyat: p.viloyat || null,
+      p_tuman: p.tuman || null,
+      p_mahalla: p.mahalla || null,
+      p_kocha: p.kocha || null,
+      p_uy_raqami: p.uy_raqami || null,
+      p_kvartira: p.kvartira || null,
+      p_fuqaroligi: p.fuqaroligi || null
+    }),
+
+  tugilganYil: (yotqizishId, yil) =>
+    supabase.rpc('tugilgan_yil_yoz', { p_yotqizish: yotqizishId, p_yil: yil }),
+
+  tolovUsulTuzat: (tolovId, usuli) =>
+    supabase.rpc('tolov_usul_tuzat', { p_tolov: tolovId, p_usuli: usuli }),
+
+  /* Oʻtib ketgan kunni dam olish kuni deb belgilash / belgini olish */
+  damKunBelgila: (yotqizishId, sana) =>
+    supabase.rpc('dam_kun_belgila', { p_yotqizish: yotqizishId, p_sana: sana }),
+  damKunBekor: (id) => supabase.rpc('dam_kun_bekor', { p_id: id }),
 
   bemorJoylashtir: (p) =>
     supabase.rpc('bemor_joylashtir', {
@@ -585,6 +622,47 @@ export function qidiruvRaqami(matn) {
   let r = t.replace(/\D/g, '')
   if (r.length > 9 && r.startsWith('998')) r = r.slice(3)
   return r.length >= 2 ? r : null
+}
+
+/* Yotgan kun: yarim kunlik hisobdagi bemorda 6,5 boʻlishi mumkin
+   (41_yarim_kun.sql). Fayl hali ishga tushmagan boʻlsa — eski sutka. */
+export const kunMatn = (y) => String(Number(y.hisob_kun ?? y.yotgan_kun) || 0).replace('.', ',')
+
+/* Qidiruvga sana yozilsa ("28", "28-kun", "28.09", "28.09.2026",
+   "28-sentabr") — shu kuni KELGAN bemorlar koʻrsatiladi. Yil yoki oy
+   yozilmasa bugungacha boʻlgan eng yaqin shunday kun olinadi. */
+const OYLAR = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek']
+export function qidiruvSanasi(matn, hozir = new Date()) {
+  const t = String(matn || '').trim().toLowerCase()
+  let kun, oy = null, yil = null, m
+  if ((m = t.match(/^(\d{1,2})(?:[-\s]*(?:kun|kuni|chi|sana))?$/))) kun = +m[1]
+  else if ((m = t.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}|\d{2}))?$/))) {
+    kun = +m[1]; oy = +m[2]
+    if (m[3]) yil = m[3].length === 2 ? 2000 + +m[3] : +m[3]
+  } else if ((m = t.match(/^(\d{1,2})[-\s]*([a-zʻ'’]{3,})(?:\s+(\d{4}))?$/))) {
+    oy = OYLAR.findIndex((o) => m[2].startsWith(o)) + 1
+    if (!oy) return null
+    kun = +m[1]; if (m[3]) yil = +m[3]
+  } else return null
+  if (kun < 1 || kun > 31 || (oy !== null && (oy < 1 || oy > 12))) return null
+
+  const bugun = new Date(hozir.getFullYear(), hozir.getMonth(), hozir.getDate())
+  const yasa = (y, o) => {
+    const d = new Date(y, o - 1, kun)
+    return d.getMonth() === o - 1 ? d : null       // 31-fevral kabi sana yoʻq
+  }
+  let d = null
+  if (yil) d = yasa(yil, oy)
+  else for (let i = 0; i < 60 && !d; i++) {
+    const s = oy
+      ? yasa(bugun.getFullYear() - i, oy)
+      : (() => { const b = new Date(bugun.getFullYear(), bugun.getMonth() - i, 1)
+                 return yasa(b.getFullYear(), b.getMonth() + 1) })()
+    if (s && s <= bugun) d = s
+  }
+  if (!d) return null
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0')].join('-')
 }
 
 function yotqizishlarSorov(f, raqamUstun) {

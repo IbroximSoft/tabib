@@ -291,7 +291,7 @@ function bet1(y) {
       <div class="ust">
         <div class="quti">${esc(y.telefon || '')}</div>
         <div class="quti"></div>
-        <div class="quti oxir"><span>${esc(kun(y.tugilgan_sana))}</span><span class="tj">т.й</span></div>
+        <div class="quti oxir"><span>${esc(y.tugilgan_sana ? kun(y.tugilgan_sana) : (y.tugilgan_yil || ''))}</span><span class="tj">т.й</span></div>
       </div>
     </div>
 
