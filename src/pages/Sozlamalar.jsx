@@ -24,7 +24,7 @@ const KURS = [
 /* qarovchi_chet_el pastdagi "Qarovchi narxi" kartasida koʻrsatiladi —
    shuning uchun yuqoridagi umumiy roʻyxatga tushmasin
    (34_qarovchi_chet_el.sql) */
-const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el', 'imtiyoz_soat', 'muolaja_soat')
+const KURS_KALIT = KURS.map((x) => x.k).concat('kurs_kun', 'qarovchi_chet_el', 'dam_chet_el', 'imtiyoz_soat', 'muolaja_soat')
 
 /* Admin bera oladigan rollar. "Admin" — eng yuqorisi, huquqlari
    sizniki bilan bir xil (bazadagi nomi super_admin). */
@@ -240,6 +240,18 @@ function Narxlar() {
             turiga qarab. Necha kun dam olsa, shuncha kun uchun toʻlaydi.
           </div>
         </div>
+        {/* Chet el fuqarosiga kunlik qoʻshimcha — 43_dam_chet_el.sql */}
+        {tMap.dam_chet_el && (
+          <div className="narx-royxat">
+            <NarxQator
+              nomi="Chet el fuqarosi boʻlsa"
+              izoh="Dam olishning kunlik narxiga shu summa qoʻshiladi. Yangi dam olishlarga ishlaydi, hozir dam olayotganlarning narxi oʻzgarmaydi."
+              qiymat={Number(tMap.dam_chet_el.qiymat)}
+              birlik="soʻm/kun"
+              ozgartira={ozgartira}
+              saqla={saqlaTarif('dam_chet_el', 'Chet el fuqarosining dam olish qoʻshimchasi')} />
+          </div>
+        )}
         {turlar.length === 0 ? (
           <div className="card-b muted">Xona turlari topilmadi.</div>
         ) : (
@@ -339,9 +351,10 @@ function Narxlar() {
                   return (
                     <tr key={t.id}>
                       <td>
-                        <b>{k ? `${k.n} (${k.i})` : t.nomi === 'kurs_kun' ? 'Kurs davomiyligi' : t.nomi}</b>
+                        <b>{k ? `${k.n} (${k.i})` : t.nomi === 'kurs_kun' ? 'Kurs davomiyligi'
+                          : t.nomi === 'dam_chet_el' ? 'Dam olish, chet el qoʻshimchasi' : t.nomi}</b>
                         <div className="muted" style={{ fontSize: 11.5 }}>
-                          {t.tur === 'tarif' ? 'kurs narxi' : t.tur === 'xona_turi' ? 'xona turi' : t.tur}
+                          {t.nomi === 'dam_chet_el' ? 'kunlik narx' : t.tur === 'tarif' ? 'kurs narxi' : t.tur === 'xona_turi' ? 'xona turi' : t.tur}
                         </div>
                       </td>
                       <td className="r num muted">{t.eski == null ? '—' : son(t.eski)}</td>
