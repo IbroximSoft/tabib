@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { db, xatoMatni } from '../lib/supabase'
+import { db, xatoMatni, damRejalariniQolla } from '../lib/supabase'
 import { Kutish } from '../components/Kutish'
 import { useAuth } from '../lib/auth'
 import { chopEt, kunVaqt } from '../lib/chop'
@@ -43,7 +43,7 @@ export default function Dashboard() {
 }
 
 function Toliq() {
-  const { can } = useAuth()
+  const { can, rol } = useAuth()
   const nav = useNavigate()
   const [u, setU] = useState(null)
   const [qarzdorlar, setQarzdorlar] = useState([])
@@ -57,6 +57,7 @@ function Toliq() {
     let bekor = false
     ;(async () => {
       try {
+        await damRejalariniQolla(rol)
         const [a, b, c, d, e, f] = await Promise.all([
           db.umumiy(), db.qarzdorlar(), db.bronKonfliktlari(), db.bolimHisoboti(),
           db.bronlar({ holat: 'kutilmoqda' }),
@@ -237,6 +238,7 @@ function Kassa() {
   useEffect(() => {
     let bekor = false
     ;(async () => {
+      await damRejalariniQolla('buxgalter')
       const [a, b, c] = await Promise.all([
         db.umumiy(), db.qarzdorlar(), db.yotqizishlar({ holat: 'yotmoqda' })
       ])
@@ -537,7 +539,9 @@ function DamTugaydi({ royxat, pul, ochish }) {
   const e = kunQosh(b, 1)
 
   const tanla = (r) => {
-    if (r.holat !== 'yotmoqda' || r.holat_turi !== 'dam_olish') return null
+    if (r.holat !== 'yotmoqda') return null
+    /* 42: rejadagi kuni kelgan, lekin (odatda qarz tufayli) oʻtmagan */
+    if (r.holat_turi !== 'dam_olish') return r.reja_dam && r.reja_dam <= b ? 'reja' : null
     const s = r.dam_tugash
     if (!s) return null
     if (s < b) return 'otgan'
@@ -546,12 +550,12 @@ function DamTugaydi({ royxat, pul, ochish }) {
     return null
   }
 
-  const guruh = { otgan: [], bugun: [], ertaga: [] }
+  const guruh = { reja: [], otgan: [], bugun: [], ertaga: [] }
   for (const r of royxat || []) {
     const k = tanla(r)
     if (k) guruh[k].push(r)
   }
-  const jami = guruh.otgan.length + guruh.bugun.length + guruh.ertaga.length
+  const jami = guruh.reja.length + guruh.otgan.length + guruh.bugun.length + guruh.ertaga.length
   if (jami === 0) return null
 
   const qator = (r, tur) => {
@@ -564,7 +568,8 @@ function DamTugaydi({ royxat, pul, ochish }) {
             {r.telefon || 'raqam yoʻq'}
             {r.xonada ? ` · ${r.xona}-xona · ${r.koyka}-koyka` : ' · xona yoʻq'}
             {r.dam_kunlik_narx > 0 && ` · kuniga ${son(r.dam_kunlik_narx)}`}
-            {tur === 'otgan'
+            {tur === 'reja' ? ` · ${sanaQisqa(r.reja_dam)} dan rejalashtirilgan`
+              : tur === 'otgan'
               ? ` · muddati ${sanaQisqa(r.dam_tugash)} da tugagan`
               : ` · ${sanaQisqa(r.dam_tugash)}`}
           </div>
@@ -578,7 +583,7 @@ function DamTugaydi({ royxat, pul, ochish }) {
     )
   }
 
-  const birinchi = ['otgan', 'bugun', 'ertaga'].find((k) => guruh[k].length > 0)
+  const birinchi = ['reja', 'otgan', 'bugun', 'ertaga'].find((k) => guruh[k].length > 0)
   const blok = (k, sarlavha, izoh) => guruh[k].length > 0 && (
     <div key={k}>
       <div className="card-b" style={{ paddingBottom: 4, paddingTop: 12,
@@ -590,9 +595,9 @@ function DamTugaydi({ royxat, pul, ochish }) {
   )
 
   return (
-    <div className={'card' + (guruh.otgan.length ? ' ogoh-kech' : ' ogoh')}>
+    <div className={'card' + (guruh.otgan.length + guruh.reja.length ? ' ogoh-kech' : ' ogoh')}>
       <div className="card-h" style={{ flexWrap: 'wrap', rowGap: 6 }}>
-        <h3>Dam olishi tugaydigan bemorlar</h3>
+        <h3>Dam olish boʻyicha eslatma</h3>
         <span className="sp" />
         {guruh.otgan.length > 0 &&
           <span className="pill full num">{guruh.otgan.length} ta muddati oʻtgan</span>}
@@ -602,6 +607,8 @@ function DamTugaydi({ royxat, pul, ochish }) {
           <span className="pill booked num">{guruh.ertaga.length} ta ertaga</span>}
       </div>
 
+      {blok('reja', 'Dam olishga oʻtmagan',
+        'rejadagi kuni keldi, lekin oʻtmadi — odatda qarz tufayli. Toʻlovni qabul qilib, kartasidan oʻtkazing.')}
       {blok('otgan', 'Muddati oʻtgan',
         'dam olish hali kunlik hisoblanmoqda — keyingi kursni boshlang yoki chiqaring.')}
       {blok('bugun', 'Bugun tugaydi',

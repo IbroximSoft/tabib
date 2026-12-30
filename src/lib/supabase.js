@@ -60,6 +60,9 @@ export function xatoMatni(e) {
     if (/xodim_yashir|yashirin_bormi/.test(m))
       return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
            + '25_yashirin_admin.sql faylini ishga tushiring.'
+    if (/kursni_davom|dam_rejala|rejadagi_damlar|chiqish_tuzat|chiqish_hisobi|bemor_taklif|p_bepul/.test(m))
+      return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
+           + '42_mijoz_talablari_2.sql faylini ishga tushiring.'
     if (/bemor_tahrir|tugilgan_yil_yoz|tolov_usul_tuzat|dam_kun_/.test(m))
       return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
            + '40_mijoz_talablari.sql faylini ishga tushiring.'
@@ -137,7 +140,7 @@ export const db = {
   tariflar: () => supabase.from('tariflar').select('*'),
 
   damKunlari: (yotqizishId) =>
-    supabase.from('dam_kunlari').select('id, sana, narx, kim')
+    supabase.from('dam_kunlari').select('*')
       .eq('yotqizish_id', yotqizishId).is('bekor_vaqt', null).order('sana'),
 
   bolimHisoboti: () => supabase.from('v_bolim_hisoboti').select('*'),
@@ -151,6 +154,17 @@ export const db = {
     supabase.rpc('ovqat_hisobi', sana ? { p_sana: sana } : {}),
 
   /* Mavjud bemorni telefon yoki ism bo'yicha topish — dublikatni oldini olish */
+  /* 42: ism yoki telefon boʻyicha avval kelgan bemorlar — manzili,
+     tugʻilgan yili bilan ("Yangi bemor" formasi toʻldirishi uchun) */
+  bemorTaklif: (matn) => supabase.rpc('bemor_taklif', { p_matn: matn }),
+
+  /* 42: ketgan sana tuzatishlari tarixi va oldindan hisob */
+  chiqishTarixi: (yotqizishId) =>
+    supabase.from('chiqish_tuzatish').select('*')
+      .eq('yotqizish_id', yotqizishId).order('vaqt', { ascending: false }),
+  chiqishHisobi: (yotqizishId, vaqt) =>
+    supabase.rpc('chiqish_hisobi', { p_yotqizish: yotqizishId, p_vaqt: vaqt }),
+
   bemorQidir: (matn) => supabase.rpc('bemor_qidir', { p_matn: matn }),
 
   /* Shu raqamga ochiq bron bormi (19_bron_bogla.sql) —
@@ -266,6 +280,10 @@ export const amal = {
   /* Oʻtib ketgan kunni dam olish kuni deb belgilash / belgini olish */
   damKunBelgila: (yotqizishId, sana) =>
     supabase.rpc('dam_kun_belgila', { p_yotqizish: yotqizishId, p_sana: sana }),
+  /* 42: kun hisobdan butunlay ayiriladi — pul olinmaydi, sabab shart */
+  kunAyir: (yotqizishId, sana, sabab) =>
+    supabase.rpc('dam_kun_belgila',
+      { p_yotqizish: yotqizishId, p_sana: sana, p_bepul: true, p_sabab: sabab }),
   damKunBekor: (id) => supabase.rpc('dam_kun_bekor', { p_id: id }),
 
   bemorJoylashtir: (p) =>
@@ -474,6 +492,19 @@ export const amal = {
   kirishVaqti: (yotqizishId, vaqt) =>
     supabase.rpc('kirish_vaqti_yoz', { p_yotqizish: yotqizishId, p_vaqt: vaqt }),
 
+  /* 42: dam olishdan keyin TOʻXTAGAN kursni qolgan kunlari bilan
+     davom ettirish — yangi kurs narxi yozilmaydi */
+  kursniDavom: (yotqizishId, sana, reja) =>
+    supabase.rpc('kursni_davom', { p_yotqizish: yotqizishId, p_sana: sana, p_reja: reja }),
+
+  /* 42: dam olishni kelajakdagi kunga rejalash (sana = null — bekor) */
+  damRejala: (yotqizishId, sana, tugash = null) =>
+    supabase.rpc('dam_rejala', { p_yotqizish: yotqizishId, p_sana: sana, p_tugash: tugash }),
+
+  /* 42: ketgan sanani tuzatish — faqat Admin, hisob qayta sanaladi */
+  chiqishTuzat: (yotqizishId, vaqt, sabab) =>
+    supabase.rpc('chiqish_tuzat', { p_yotqizish: yotqizishId, p_vaqt: vaqt, p_sabab: sabab }),
+
   bemorButunlayOchir: (yotqizishId, sabab) =>
     supabase.rpc('bemor_butunlay_ochir', { p_yotqizish: yotqizishId, p_sabab: sabab }),
 
@@ -521,6 +552,18 @@ export const amal = {
       p_telefon: p.telefon,
       p_login: loginEmail(p.telefon)
     })
+}
+
+/* Rejadagi dam olishlar: kuni kelganlari dam olishga oʻtadi (42).
+   Sahifa ochilganda chaqiriladi, 10 daqiqada koʻpi bilan bir marta.
+   Xato boʻlsa jim turadi — roʻyxat yuklanishiga xalaqit bermasin. */
+let damTekshirildi = 0
+export async function damRejalariniQolla(rol) {
+  if (!['super_admin', 'administrator', 'buxgalter'].includes(rol)) return 0
+  if (Date.now() - damTekshirildi < 600000) return 0
+  damTekshirildi = Date.now()
+  const { data } = await supabase.rpc('rejadagi_damlar')
+  return Number(data) || 0
 }
 
 /* ============================================================
