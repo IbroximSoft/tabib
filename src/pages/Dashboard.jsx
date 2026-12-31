@@ -5,6 +5,7 @@ import { Kutish } from '../components/Kutish'
 import { useAuth } from '../lib/auth'
 import { chopEt, kunVaqt } from '../lib/chop'
 import { chekHtml, chekCss } from '../print/chek'
+import { ChegirmaPill } from '../components/Chegirma'
 
 const som = (n) => (Math.round(n) || 0).toLocaleString('ru-RU').replace(/\u00A0/g, ' ') + ' soʻm'
 const son = (n) => (n ?? 0).toLocaleString('ru-RU').replace(/\u00A0/g, ' ')
@@ -462,7 +463,7 @@ function BugunKetadi({ royxat, pul, ochish }) {
 
   const qator = (r, tur) => {
     const qarz = Number(r.qarz) || 0
-    /* Oldindan koʻp toʻlagan boʻlsa, chiqarishda qaytariladi */
+    /* Oldindan koʻp toʻlagan — kassir "Pulni qaytarish" orqali qaytaradi */
     const qaytadi = Math.max(0, (Number(r.tolangan) || 0) - (Number(r.umumiy) || 0))
     return (
       <div className="narx-qator" key={r.yotqizish_id}>
@@ -482,6 +483,7 @@ function BugunKetadi({ royxat, pul, ochish }) {
           {pul && qarz === 0 && qaytadi > 0 &&
             <span className="pill partial num">Qaytadi {son(qaytadi)}</span>}
           {pul && qarz === 0 && qaytadi === 0 && <span className="pill free">Hisob yopiq</span>}
+          <ChegirmaPill y={r} />
           <button className="btn sm" onClick={() => ochish(r)}>Ochish</button>
         </div>
       </div>
@@ -507,15 +509,15 @@ function BugunKetadi({ royxat, pul, ochish }) {
         <h3>Ketadigan bemorlar</h3>
         <span className="sp" />
         {guruh.otgan.length > 0 &&
-          <span className="pill full num">{guruh.otgan.length} ta muddati oʻtgan</span>}
+          <span className="pill full num">{guruh.otgan.length} ta tizimdan chiqarilmagan</span>}
         {guruh.bugun.length > 0 &&
           <span className="pill partial num">{guruh.bugun.length} ta bugun</span>}
         {guruh.ertaga.length > 0 &&
           <span className="pill booked num">{guruh.ertaga.length} ta ertaga</span>}
       </div>
 
-      {blok('otgan', 'Muddati oʻtgan',
-        'reja boʻyicha allaqachon chiqishi kerak edi, koyka hali band.')}
+      {blok('otgan', 'Tizimdan chiqarilmagan',
+        'muddati tugagan, koyka hali band. Ketgan boʻlsa chiqaring, yotgan boʻlsa muddatini uzaytiring.')}
       {blok('bugun', 'Bugun ketadi',
         'hisob-kitobni yopib, chiqarib yuboring.')}
       {blok('ertaga', 'Ertaga ketadi',

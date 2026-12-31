@@ -1,3 +1,4 @@
+import { ChegirmaPill, chegirmaNomi } from '../components/Chegirma'
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { db, xatoMatni } from '../lib/supabase'
 import { useAuth, HISOBOT_TABLARI } from '../lib/auth'
@@ -202,8 +203,17 @@ export default function Hisobotlar() {
 /* ============================================================
    XULOSA
    ============================================================ */
+/* 46: davrdagi bepul va chegirmali bemorlar, jami kechilgan summa */
+function chegirmaJami(d) {
+  const r = (d.bemorlar || []).filter((b) => b.chegirma_turi)
+  const bepul = r.filter((b) => b.chegirma_turi === 'bepul').length
+  return { soni: r.length, puli: r.reduce((s, b) => s + Number(b.chegirma_puli), 0),
+    matn: `Berilgan chegirma: ${bepul} bepul, ${r.length - bepul} chegirmali` }
+}
+
 function Xulosa({ d }) {
   const x = d.xulosa || {}
+  const ch = chegirmaJami(d)
   return (
     <>
       <div className="kpis">
@@ -215,6 +225,7 @@ function Xulosa({ d }) {
         {Number(x.qaytarilgan) > 0 &&
           <Kpi v={som(x.qaytarilgan)} l="Qaytarilgan" rang="r" />}
         {Number(x.qarz_jami) > 0 && <Kpi v={som(x.qarz_jami)} l="Qarzdorlik" rang="r" />}
+        {ch.soni > 0 && <Kpi v={som(ch.puli)} l={ch.matn} rang="b" />}
       </div>
 
       {Number(x.ortiqcha_jami) > 0 && (
@@ -535,12 +546,14 @@ function Bemorlar({ d }) {
   const royxat = useMemo(() => d.bemorlar.filter((r) => {
     if (f === 'qarz' && !(Number(r.qarz) > 0)) return false
     if (f === 'ortiqcha' && !(Number(r.ortiqcha) > 0)) return false
+    if (f === 'chegirma' && !r.chegirma_turi) return false
     if (f === 'chiqdi' && r.holat !== 'chiqdi') return false
     if (f === 'yotmoqda' && r.holat !== 'yotmoqda') return false
     return true
   }), [d.bemorlar, f])
 
   const ortiqcha = d.bemorlar.filter((r) => Number(r.ortiqcha) > 0).length
+  const chegirma = d.bemorlar.filter((r) => r.chegirma_turi).length
 
   return (
     <>
@@ -550,7 +563,8 @@ function Bemorlar({ d }) {
           { k: 'yotmoqda', n: 'Yotmoqda' },
           { k: 'chiqdi', n: 'Chiqqan' },
           { k: 'qarz', n: 'Qarzdor' },
-          ...(ortiqcha ? [{ k: 'ortiqcha', n: `Ortiqcha toʻlov (${ortiqcha})` }] : [])
+          ...(ortiqcha ? [{ k: 'ortiqcha', n: `Ortiqcha toʻlov (${ortiqcha})` }] : []),
+          ...(chegirma ? [{ k: 'chegirma', n: `Bepul va chegirma (${chegirma})` }] : [])
         ].map((x) => (
           <button key={x.k} className={`chip${f === x.k ? ' on' : ''}`}
             onClick={() => setF(x.k)}>{x.n}</button>
@@ -580,6 +594,11 @@ function Bemorlar({ d }) {
                       {r.roli !== 'bemor' && (r.roli === 'farzand' ? 'Farzand · ' : 'Qarovchi · ')}
                       {r.telefon}
                     </div>
+                    {r.chegirma_turi && (
+                      <div className="sb bog">
+                        <ChegirmaPill y={r} /> −{son(r.chegirma_puli)} · {r.chegirma_sabab}
+                      </div>
+                    )}
                   </td>
                   <td data-l="Xona">{r.xona}</td>
                   <td className="num" data-l="Kirgan">{sana(r.kirish_sana)}</td>
@@ -808,7 +827,8 @@ function chopHtml(tab, d, dan, gacha) {
     return bosh('Bemorlar hisoboti') + jadval(
       [{ n: 'Bemor' }, { n: 'Tel' }, { n: 'Xona' }, { n: 'Kirgan' }, { n: 'Chiqqan' },
        { n: 'Kun', o: 1 }, { n: 'Hisob', o: 1 }, { n: 'Toʻlangan', o: 1 }, { n: 'Qarz', o: 1 }],
-      d.bemorlar.map((r) => [r.fish, r.telefon, r.xona, sana(r.kirish_sana),
+      d.bemorlar.map((r) => [
+        r.fish + (r.chegirma_turi ? ` (${chegirmaNomi(r)}: −${son(r.chegirma_puli)})` : ''), r.telefon, r.xona, sana(r.kirish_sana),
         r.haqiqiy_chiqish ? sana(r.haqiqiy_chiqish) : '—',
         r.yotgan_kun, son(r.umumiy), son(r.tolangan), son(r.qarz)]))
   }
@@ -835,6 +855,7 @@ function chopHtml(tab, d, dan, gacha) {
   }
 
   /* xulosa */
+  const ch = chegirmaJami(d)
   return bosh('Xulosa hisoboti') +
     `<div class="kartalar">
       <div><b>${som(x.tushum)}</b><span>Tushum</span></div>
@@ -846,6 +867,7 @@ function chopHtml(tab, d, dan, gacha) {
       <div><b>${som(x.qarz_jami)}</b><span>Qarzdorlik</span></div>
       ${Number(x.ortiqcha_jami) > 0
         ? `<div><b>${som(x.ortiqcha_jami)}</b><span>Ortiqcha toʻlov</span></div>` : ''}
+      ${ch.soni > 0 ? `<div><b>${som(ch.puli)}</b><span>${ch.matn}</span></div>` : ''}
     </div>` + jadval(
     [{ n: 'Sana' }, { n: 'Keldi', o: 1 }, { n: 'Ketdi', o: 1 }, { n: 'Yotgan', o: 1 },
      { n: 'Qarovchi', o: 1 }, { n: 'Ovqat', o: 1 }, { n: 'Tushum', o: 1 }],

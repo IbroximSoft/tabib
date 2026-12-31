@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth, ROL_NOMI, sahifaOchiq, HISOBOT_TABLARI } from '../lib/auth'
 import Profil from './Profil'
 import { Xabar } from './Modal'
+import Chiqarilmagan from './Chiqarilmagan'
 import logo from '../assets/logo.png'
 
 const SAHIFALAR = [
@@ -78,7 +79,7 @@ export default function Layout() {
           </button>
           <button className="btn sm hide-m" onClick={chiqish}>Chiqish</button>
         </header>
-        <div className="content"><Outlet /></div>
+        <div className="content"><Chiqarilmagan /><Outlet /></div>
       </div>
 
       {profil && (

@@ -156,7 +156,7 @@ export default function Xonalar() {
         <Kpi v={xonalar.length} l="Jami xona" rang="b" />
         {jami.tamir > 0 && <Kpi v={jami.tamir} l="Taʼmirdagi xona" rang="o" />}
         {jami.tasdiqlanmagan > 0 &&
-          <Kpi v={jami.tasdiqlanmagan} l="Tasdiqlanmagan bemor" rang="r" />}
+          <Kpi v={jami.tasdiqlanmagan} l="Tizimdan chiqarilmagan" rang="r" />}
       </div>
 
       {/* ---------- asboblar ---------- */}
@@ -428,7 +428,7 @@ function KoykaKarta({ k, can, yop, ochish }) {
           </div>
         </div>
         {k.tasdiqlanmagan
-          ? <span className="pill partial">Tasdiqlanmagan</span>
+          ? <span className="pill full">Tizimdan chiqarilmagan</span>
           : <span className="pill free">Yotibdi</span>}
       </div>
 

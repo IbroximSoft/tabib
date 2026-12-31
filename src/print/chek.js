@@ -90,8 +90,9 @@ ${q('Jami', pul2(c.kurs_summa), 'jami')}
 <div class="ch"></div>
 <div class="bosh">${qaytarish ? 'Qaytarish' : 'To‘lov'}</div>
 ${q('Yotgan kun', String(c.yotgan_kun ?? '').replace('.', ','))}
-${q('Hisoblangan', pul2(c.umumiy))}
-${qaytarish ? '' : q('Chegirma', pul2(0))}
+${q('Hisoblangan', pul2(c.toliq_hisob ?? c.umumiy))}
+${qaytarish && !(Number(c.chegirma_puli) > 0) ? '' : q(c.chegirma_turi === 'bepul' ? 'Bepul davolash'
+    : c.chegirma_turi === 'foiz' ? `Chegirma ${Number(c.chegirma_qiymat)}%` : 'Chegirma', pul2(c.chegirma_puli || 0))}
 ${q(qaytarish ? 'Qaytarilgan summa' : 'Shu to‘lov', pul2(summa), 'jami')}
 ${q('Usuli', USUL[c.usuli] || c.usuli || '')}
 ${q('Jami to‘langan', pul2(c.tolangan))}

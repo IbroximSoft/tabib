@@ -54,7 +54,16 @@ export function xatoMatni(e) {
          + 'eski xodimlar tizimga kira olmay qoladi.'
   /* Baza yangilanmagan bo'lsa — qaysi faylni ishga tushirish kerakligini aytamiz */
   if (/Could not find the function/i.test(m) || m.includes('PGRST202')) {
-    if (/tolov_qaytar|qaytariladi|bemor_chiqar_qaytarib|ortiqcha_hisobga|bemor_chiqar_ortiqcha_bilan/.test(m))
+    if (/chegirma_/.test(m))
+      return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
+           + '46_bepul_va_chegirma.sql faylini ishga tushiring.'
+    if (/minus_kun/.test(m))
+      return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
+           + '45_minus_puli_va_qayta_qabul.sql faylini ishga tushiring.'
+    if (/p_hisob/.test(m))
+      return 'Bu imkoniyat bazada hali yoʻq. Supabase → SQL Editor da '
+           + '44_qaytarish_va_sana.sql faylini ishga tushiring.'
+    if (/tolov_qaytar|qaytariladi|ortiqcha_hisobga/.test(m))
       return 'Pul qaytarish funksiyasi bazada hali yoʻq. Supabase → SQL Editor da '
            + '24_qaytarish.sql faylini ishga tushiring.'
     if (/xodim_yashir|yashirin_bormi/.test(m))
@@ -143,6 +152,17 @@ export const db = {
     supabase.from('dam_kunlari').select('*')
       .eq('yotqizish_id', yotqizishId).is('bekor_vaqt', null).order('sana'),
 
+  /* 45: ayrilgan kunlar — hozir qancha qaytariladi va qaytarilgani */
+  minusKunlar: (yotqizishId) =>
+    supabase.rpc('minus_kunlar', { p_yotqizish: yotqizishId }),
+
+  /* "Tizimdan chiqarilmagan": rejadagi muddati tugagan, lekin hali yotgan
+     deb turganlar. Pul ustunlari ataylab soʻralmaydi — registrator ham koʻradi. */
+  chiqarilmaganlar: (bugun) =>
+    supabase.from('v_yotqizishlar')
+      .select('yotqizish_id, fish, telefon, roli, xona, koyka, xonada, reja_chiqish')
+      .eq('holat', 'yotmoqda').lt('reja_chiqish', bugun).order('reja_chiqish'),
+
   bolimHisoboti: () => supabase.from('v_bolim_hisoboti').select('*'),
 
   /* Muddati o'tgan, chiqarilmagan bemorlar (06_tuzatishlar.sql) */
@@ -157,6 +177,14 @@ export const db = {
   /* 42: ism yoki telefon boʻyicha avval kelgan bemorlar — manzili,
      tugʻilgan yili bilan ("Yangi bemor" formasi toʻldirishi uchun) */
   bemorTaklif: (matn) => supabase.rpc('bemor_taklif', { p_matn: matn }),
+
+  /* Eski bemor tanlanganda: oxirgi tashrifidagi tashxis va sanasi */
+  oxirgiTashxis: (bemorId) =>
+    supabase.from('yotqizishlar').select('tashxis, kirish_sana')
+      .eq('bemor_id', bemorId).neq('holat', 'bekor')
+      .not('tashxis', 'is', null).neq('tashxis', '')
+      .order('kirish_sana', { ascending: false }).order('id', { ascending: false })
+      .limit(1).maybeSingle(),
 
   /* 42: ketgan sana tuzatishlari tarixi va oldindan hisob */
   chiqishTarixi: (yotqizishId) =>
@@ -284,6 +312,15 @@ export const amal = {
   kunAyir: (yotqizishId, sana, sabab) =>
     supabase.rpc('dam_kun_belgila',
       { p_yotqizish: yotqizishId, p_sana: sana, p_bepul: true, p_sabab: sabab }),
+  /* 45: ayrilgan kun pulini qaytarish — bir kunga bir marta */
+  minusKunQaytar: (id, usuli, summa) =>
+    supabase.rpc('minus_kun_qaytar', { p_id: id, p_usuli: usuli, p_summa: summa }),
+  /* 46: bepul davolash va chegirma — faqat Admin, sabab shart */
+  chegirmaBer: (yotqizishId, turi, qiymat, sabab, hamrohlar) =>
+    supabase.rpc('chegirma_ber', { p_yotqizish: yotqizishId, p_turi: turi,
+      p_qiymat: qiymat, p_sabab: sabab, p_hamrohlar: !!hamrohlar }),
+  chegirmaBekor: (yotqizishId, sabab) =>
+    supabase.rpc('chegirma_bekor', { p_yotqizish: yotqizishId, p_sabab: sabab }),
   damKunBekor: (id) => supabase.rpc('dam_kun_bekor', { p_id: id }),
 
   bemorJoylashtir: (p) =>
@@ -331,28 +368,10 @@ export const amal = {
       ...(izoh ? { p_izoh: izoh } : {})
     }),
 
-  /* CHIQARISH VA PULNI QAYTARISH — bitta amalda.
-     Bemor erta ketyapti: chiqarish hisobni kamaytiradi, ortiqcha
-     pul esa o'sha zahoti qaytariladi. Ikkalasi bazada bitta
-     tranzaksiyada ketadi — biri bo'lib, ikkinchisi bo'lmay
-     qolmaydi. Qaytariladigan pul bo'lmasa oddiy chiqarish kabi
-     ishlaydi. Qaytadi: qaytarildi, tolov_id, chek_raqam,
-     yakuniy_hisob, jami_tolangan. */
-  chiqarQaytarib: (yotqizishId, usuli = 'naqd', izoh = null) =>
-    supabase.rpc('bemor_chiqar_qaytarib', {
-      p_yotqizish: yotqizishId, p_usuli: usuli,
-      ...(izoh ? { p_izoh: izoh } : {})
-    }),
-
   /* Pul qaytarilmaydi — xizmat hisobiga o'tkaziladi (super admin).
      Chiqib ketgan bemor uchun. */
   ortiqchaHisobga: (yotqizishId, sabab) =>
     supabase.rpc('ortiqcha_hisobga', { p_yotqizish: yotqizishId, p_sabab: sabab }),
-
-  /* Chiqarish + o'tkazma bitta amalda (super admin) */
-  chiqarOrtiqchaBilan: (yotqizishId, sabab) =>
-    supabase.rpc('bemor_chiqar_ortiqcha_bilan',
-      { p_yotqizish: yotqizishId, p_sabab: sabab }),
 
   muddatUzaytir: (yotqizishId, yangiSana) =>
     supabase.rpc('muddat_uzaytir', { p_yotqizish: yotqizishId, p_yangi: yangiSana }),
@@ -501,9 +520,13 @@ export const amal = {
   damRejala: (yotqizishId, sana, tugash = null) =>
     supabase.rpc('dam_rejala', { p_yotqizish: yotqizishId, p_sana: sana, p_tugash: tugash }),
 
-  /* 42: ketgan sanani tuzatish — faqat Admin, hisob qayta sanaladi */
-  chiqishTuzat: (yotqizishId, vaqt, sabab) =>
-    supabase.rpc('chiqish_tuzat', { p_yotqizish: yotqizishId, p_vaqt: vaqt, p_sabab: sabab }),
+  /* 42: ketgan sanani tuzatish — faqat Admin, hisob qayta sanaladi.
+     44: hisob — faqat baza avtomatik sanay olmagan sana uchun, qoʻlda */
+  chiqishTuzat: (yotqizishId, vaqt, sabab, hisob = null) =>
+    supabase.rpc('chiqish_tuzat', {
+      p_yotqizish: yotqizishId, p_vaqt: vaqt, p_sabab: sabab,
+      ...(hisob != null ? { p_hisob: hisob } : {})
+    }),
 
   bemorButunlayOchir: (yotqizishId, sabab) =>
     supabase.rpc('bemor_butunlay_ochir', { p_yotqizish: yotqizishId, p_sabab: sabab }),

@@ -4,6 +4,8 @@ import { db, amal, xatoMatni, qidiruvRaqami, qidiruvSanasi, kunMatn, damRejalari
 import { useAuth } from '../lib/auth'
 import { Kutish } from '../components/Kutish'
 import { Sahifalash, SAHIFA_HAJMI } from '../components/Sahifalash'
+import AmallarMenyu from '../components/AmallarMenyu'
+import { ChegirmaForma, ChegirmaPill, ChegirmaSatr, chegirmali } from '../components/Chegirma'
 import Modal, { Xabar } from '../components/Modal'
 import { chopEt, kunVaqt } from '../lib/chop'
 import { kartaHtml, kartaCss, TOMONLAR } from '../print/karta'
@@ -51,6 +53,10 @@ const hozirSoat = () => {
    faqat QOLGAN kunlariga ishlaydi. Bazadagi kurs_jami() bilan bir xil. */
 const kursJami = (y, kursKun) => {
   if (y.holat === 'chiqdi') return Number(y.umumiy) || 0
+  return chegirmali(y, kursToliq(y, kursKun))
+}
+/* Oʻsha summa, chegirmasiz */
+const kursToliq = (y, kursKun) => {
   const joriy = (Number(y.bemor_summa) || 0) + (Number(y.xona_summa) || 0)
   const oldin = Number(y.kurs_oldin_kun) || 0
   const ulush = kursKun > 0 && oldin > 0 ? Math.max(0, kursKun - oldin) / kursKun : 1
@@ -225,6 +231,8 @@ export default function Bemorlar() {
   /* Yangilash tugmasi va har qanday amaldan keyin — xotira tozalanadi */
   const toliqYangila = useCallback(() => {
     KESH.clear()
+    /* "Tizimdan chiqarilmagan" ogohlantirishi ham yangilansin (Layout) */
+    window.dispatchEvent(new Event('tabib:yangilandi'))
     return yukla({ faolHam: true })
   }, [yukla])
 
@@ -243,6 +251,13 @@ export default function Bemorlar() {
       setQidiruv(st.qidir)
       setF((x) => ({ ...x, holat: '' }))
     }
+    /* "Tizimdan chiqarilmagan" roʻyxatidan — bemor kartasi ochiladi */
+    if (st.och) {
+      faolYukla().then((a) => {
+        const y = a.find((x) => x.yotqizish_id === st.och)
+        if (y) setModal({ tur: 'karta', yozuv: y })
+      })
+    }
     if (st.yangiKoyka) {
       setModal({ tur: 'yangi', koyka: st.yangiKoyka, jins: st.jins })
     }
@@ -252,7 +267,7 @@ export default function Bemorlar() {
       setModal({ tur: 'yangi', bron: st.bron, jins: st.bron.jins })
     }
     nav(loc.pathname, { replace: true, state: null })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loc.state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* band koykalar va xona jinslari */
   const { bandKoyka, xonaJins } = useMemo(() => {
@@ -453,7 +468,7 @@ export default function Bemorlar() {
                           : <span className="muted">—</span>}
                       </td>
                     )}
-                    <td data-l="Holat"><HolatPill y={y} /></td>
+                    <td data-l="Holat"><HolatPill y={y} /> <ChegirmaPill y={y} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -515,6 +530,9 @@ export default function Bemorlar() {
    Roʻyxatda yoʻq joy "Boshqa" orqali erkin yoziladi. Bazada
    turgan, lekin roʻyxatda yoʻq nom ham shu yerda koʻrinadi. */
 const QOLDA = '__qolda'
+/* Eski bemor tanlanganda toʻladigan maydonlar (tashxisdan tashqari) */
+const SHAXS_MAYDON = ['familiya', 'ism', 'jins', 'telefon', 'yosh', 'chet_el', 'otasining_ismi',
+  'tugilgan_sana', 'tugilgan_yil', 'davlat', 'viloyat', 'tuman', 'mahalla', 'kocha', 'uy_raqami', 'kvartira']
 const UMUMIY_FUQAROLIK = ['Chet el fuqarosi', "O'zbekiston", 'Oʻzbekiston']
 
 function TanlaYokiYoz({ id, label, royxat, qiymat, yoz, disabled, placeholder }) {
@@ -543,22 +561,46 @@ function TanlaYokiYoz({ id, label, royxat, qiymat, yoz, disabled, placeholder })
   )
 }
 
-function Hudud({ id, chet_el, viloyat, tuman, ozgar }) {
+function Hudud({ id, chet_el, davlat, viloyat, tuman, ozgar }) {
+  /* Chet el: davlati roʻyxatdan, viloyat va tumani erkin yoziladi */
+  if (chet_el) return (
+    <>
+      <TanlaYokiYoz key="d" id={`${id}-dav`} label="Fuqaroligi davlati" royxat={SNG_DAVLATLAR}
+        qiymat={davlat} yoz={(x) => ozgar({ davlat: x })} placeholder="Davlat nomi" />
+      <div className="field">
+        <label htmlFor={`${id}-cvil`}>Viloyat</label>
+        <input id={`${id}-cvil`} value={viloyat} placeholder="Viloyat nomi"
+          onChange={(e) => ozgar({ viloyat: e.target.value })} />
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}-ctum`}>Tuman</label>
+        <input id={`${id}-ctum`} value={tuman} placeholder="Tuman yoki shahar nomi"
+          onChange={(e) => ozgar({ tuman: e.target.value })} />
+      </div>
+    </>
+  )
   const tumanlar = (VILOYATLAR.find((r) => r.nomi === viloyat) || {}).tumanlar || []
   return (
     <>
-      <TanlaYokiYoz key={chet_el ? 'd' : 'v'} id={`${id}-vil`}
-        label={chet_el ? 'Fuqaroligi davlati' : 'Viloyat'}
-        royxat={chet_el ? SNG_DAVLATLAR : VILOYATLAR.map((r) => r.nomi)}
+      <TanlaYokiYoz key="v" id={`${id}-vil`} label="Viloyat"
+        royxat={VILOYATLAR.map((r) => r.nomi)}
         qiymat={viloyat} yoz={(x) => ozgar({ viloyat: x, tuman: tumanlar.length ? '' : tuman })}
-        placeholder={chet_el ? 'Davlat nomi' : 'Viloyat nomi'} />
-      {!chet_el && (
-        <TanlaYokiYoz id={`${id}-tum`} label="Tuman" royxat={tumanlar}
-          qiymat={tuman} yoz={(x) => ozgar({ tuman: x })}
-          disabled={!viloyat} placeholder="Tuman yoki shahar nomi" />
-      )}
+        placeholder="Viloyat nomi" />
+      <TanlaYokiYoz key="t" id={`${id}-tum`} label="Tuman" royxat={tumanlar}
+        qiymat={tuman} yoz={(x) => ozgar({ tuman: x })}
+        disabled={!viloyat} placeholder="Tuman yoki shahar nomi" />
     </>
   )
+}
+
+/* Chek yoki tilxatni chop etadi. Xato boʻlsa matnini, boʻlmasa '' qaytaradi */
+async function chekBos(tolovId) {
+  const { data, error } = await db.chek(tolovId)
+  if (error) return xatoMatni(error)
+  const c = (data || [])[0]
+  if (!c) return 'Chek maʼlumoti topilmadi.'
+  chopEt({ html: chekHtml(c), css: chekCss, sarlavha: `Chek ${c.chek_raqam}` })
+  return ''
 }
 
 /* ---------- holat belgisi ---------- */
@@ -566,7 +608,7 @@ function HolatPill({ y }) {
   if (y.holat === 'chiqdi') return <span className="pill neutral">Chiqdi</span>
   if (y.holat === 'bekor') return <span className="pill neutral">Bekor</span>
   const kechikkan = y.reja_chiqish < bugun()
-  if (kechikkan) return <span className="pill partial">Tasdiqlanmagan</span>
+  if (kechikkan) return <span className="pill full">Tizimdan chiqarilmagan</span>
   if (!y.xonada) return <span className="pill booked">Xonasiz</span>
   if (y.reja_chiqish === bugun()) return <span className="pill partial">Bugun chiqadi</span>
   return <span className="pill free">Yotmoqda</span>
@@ -612,7 +654,7 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
        Hammasi ixtiyoriy: bo'sh qoldirilsa kartada qo'lda
        to'ldirish uchun joy bo'sh qolaveradi. */
     otasining_ismi: '', tugilgan_sana: '', tugilgan_yil: '',
-    viloyat: '', tuman: '', mahalla: '', kocha: '', uy_raqami: '', kvartira: ''
+    davlat: '', viloyat: '', tuman: '', mahalla: '', kocha: '', uy_raqami: '', kvartira: ''
   })
   const [hamrohlar, setHamrohlar] = useState([])
   const [xato, setXato] = useState('')
@@ -683,11 +725,10 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
     () => oxshash.find((o) => !o.hamroh && faqatRaqam(o.telefon) === faqatRaqam(v.telefon)),
     [oxshash, v.telefon]
   )
-  /* raqam boshqasiga oʻzgartirilsa — bu endi oʻsha bemor emas */
-  useEffect(() => {
-    const eski = faqatRaqam(qayta?.telefon)
-    if (eski.length >= 9 && eski !== faqatRaqam(v.telefon)) setQayta(null)
-  }, [v.telefon]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Eski bemor tanlangach telefoni ham, ismi ham tahrirlanadi — tanlov
+     uzilmaydi, oʻzgargani uning kartasiga yoziladi
+     (45_minus_puli_va_qayta_qabul.sql). Boshqa odam boʻlsa — "Bekor". */
+  const telOzgardi = !!qayta && faqatRaqam(qayta.telefon) !== faqatRaqam(v.telefon)
 
   /* 42: ism yozilayotganda avval kelgan bemorlar taklif qilinadi */
   const [taklif, setTaklif] = useState([])
@@ -703,13 +744,18 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
     return () => { bekor = true; clearTimeout(t) }
   }, [v.familiya, v.ism, qayta, taklifYop])
 
-  /* Eski bemor tanlandi: yangi tashrif + maʼlumotlari formaga */
+  /* Eski bemor tanlandi: yangi tashrif + maʼlumotlari formaga.
+     Tanlashdan oldin yozilganlari eslab qolinadi: tanlov almashsa yoki
+     bekor qilinsa, oldingi odamning maʼlumoti formada qolib ketmaydi. */
+  const tanlovOldin = useRef(null)
   function qaytaOl(o) {
     const chet = !!o.chet_el
     const davlat = UMUMIY_FUQAROLIK.includes(o.fuqaroligi) ? '' : (o.fuqaroligi || '')
-    setQayta(o); setTaklif([])
-    setV((p) => ({
-      ...p,
+    if (!qayta) tanlovOldin.current = Object.fromEntries(SHAXS_MAYDON.map((k) => [k, v[k]]))
+    const p = tanlovOldin.current
+    setQayta(o); setTaklif([]); setXato('')
+    setV((s) => ({
+      ...s,
       familiya: o.familiya || p.familiya, ism: o.ism || p.ism, jins: o.jins || p.jins,
       telefon: faqatRaqam(o.telefon).length >= 9 ? o.telefon : p.telefon,
       yosh: o.yosh != null ? String(o.yosh) : p.yosh,
@@ -717,18 +763,44 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
       otasining_ismi: o.otasining_ismi || p.otasining_ismi,
       tugilgan_sana: o.tugilgan_sana || p.tugilgan_sana,
       tugilgan_yil: String(o.tugilgan_sana || o.tugilgan_yil || p.tugilgan_yil || '').slice(0, 4),
-      viloyat: (chet ? davlat : o.viloyat) || '', tuman: (!chet && o.tuman) || '',
+      davlat: chet ? davlat : '', viloyat: o.viloyat || '', tuman: o.tuman || '',
       mahalla: o.mahalla || p.mahalla, kocha: o.kocha || p.kocha,
       uy_raqami: o.uy_raqami || p.uy_raqami, kvartira: o.kvartira || p.kvartira
     }))
   }
+  function qaytaBekor() {
+    const p = tanlovOldin.current
+    setQayta(null)
+    if (p) setV((s) => ({ ...s, ...p }))
+  }
   /* Telefon boʻyicha topilganda manzili ham kerak — toʻliq yozuvi olinadi */
   async function takrordanOl(o) {
-    const { data } = await db.bemorTaklif(o.telefon)
+    const { data, error } = await db.bemorTaklif(o.telefon)
     const toliq = (data || []).find((x) => x.id === o.id)
+    /* chala yozuv bilan davom etilmaydi: saqlashda manzili oʻchib ketardi */
     if (toliq) qaytaOl(toliq)
-    else setQayta(o)
+    else setXato(error ? xatoMatni(error) : 'Bemorning eski maʼlumotlari olinmadi — qayta urinib koʻring.')
   }
+
+  /* Eski bemorning oxirgi tashxisi ham toʻladi. Qoʻlda (yoki brondan)
+     yozilgan tashxis bosib ketilmaydi; boshqa bemor tanlansa yoki
+     tanlov bekor qilinsa, oʻzi toʻlgan tashxis olib tashlanadi. */
+  const [eskiTashxis, setEskiTashxis] = useState(null)
+  useEffect(() => {
+    setEskiTashxis(null)
+    if (!qayta?.id) return
+    let bekor = false, qoyildi = ''
+    db.oxirgiTashxis(qayta.id).then(({ data }) => {
+      if (bekor || !data?.tashxis) return
+      qoyildi = data.tashxis
+      setEskiTashxis(data)
+      setV((p) => (p.tashxis.trim() ? p : { ...p, tashxis: data.tashxis }))
+    })
+    return () => {
+      bekor = true
+      if (qoyildi) setV((p) => (p.tashxis === qoyildi ? { ...p, tashxis: '' } : p))
+    }
+  }, [qayta?.id])
 
   /* telefon bo'yicha mavjud bemorni qidiramiz — dublikat bo'lmasin */
   useEffect(() => {
@@ -852,22 +924,35 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
     /* Otasining ismi, tugʻilgan sana, manzil — xuddi tashxis kabi
        alohida yoziladi. Hech biri to'ldirilmagan bo'lsa so'rov
        umuman yuborilmaydi. */
-    const malumotBorMi = v.otasining_ismi.trim() || v.tugilgan_sana || v.viloyat.trim()
+    if (qayta && data) {
+      /* Eski bemor: formada qanday boʻlsa shunday yoziladi — xodim
+         oʻchirgan maydon kartada ham boʻshaydi */
+      const { error: me } = await amal.bemorTahrir(Number(data), {
+        familiya: v.familiya.trim(), ism: v.ism.trim(),
+        otasining_ismi: v.otasining_ismi.trim(),
+        tugilgan_sana: v.tugilgan_sana || null, tugilgan_yil: v.tugilgan_yil,
+        viloyat: v.viloyat.trim(), tuman: v.tuman.trim(),
+        mahalla: v.mahalla.trim(), kocha: v.kocha.trim(),
+        uy_raqami: v.uy_raqami.trim(), kvartira: v.kvartira.trim(),
+        fuqaroligi: v.chet_el ? (v.davlat.trim() || UMUMIY_FUQAROLIK[0]) : UMUMIY_FUQAROLIK[1]
+      })
+      if (me) ogoh = ` (maʼlumotlaridagi tahrir yozilmadi: ${xatoMatni(me)})`
+    }
+    const malumotBorMi = v.otasining_ismi.trim() || v.tugilgan_sana || v.davlat.trim() || v.viloyat.trim()
       || v.tuman.trim() || v.mahalla.trim() || v.kocha.trim() || v.uy_raqami.trim() || v.kvartira.trim()
-    if (malumotBorMi && data) {
+    if (!qayta && malumotBorMi && data) {
       const { error: me } = await amal.bemorMalumot(Number(data), {
         otasining_ismi: v.otasining_ismi.trim(),
         tugilgan_sana: v.tugilgan_sana || null,
-        viloyat: v.chet_el ? '' : v.viloyat.trim(),
-        tuman: v.chet_el ? '' : v.tuman.trim(),
+        viloyat: v.viloyat.trim(), tuman: v.tuman.trim(),
         mahalla: v.mahalla.trim(), kocha: v.kocha.trim(),
         uy_raqami: v.uy_raqami.trim(), kvartira: v.kvartira.trim(),
-        fuqaroligi: v.chet_el ? v.viloyat.trim() : ''
+        fuqaroligi: v.chet_el ? v.davlat.trim() : ''
       })
       if (me) ogoh = ' (qoʻshimcha maʼlumotlar yozilmadi — kartadan qoʻshing)'
     }
     /* Aniq sanasi nomaʼlum — faqat yili yoziladi (40_mijoz_talablari.sql) */
-    if (v.tugilgan_yil && !v.tugilgan_sana && data) {
+    if (!qayta && v.tugilgan_yil && !v.tugilgan_sana && data) {
       const { error: ye } = await amal.tugilganYil(Number(data), Number(v.tugilgan_yil))
       if (ye) ogoh = ` (tugʻilgan yili yozilmadi: ${xatoMatni(ye)})`
     }
@@ -1012,10 +1097,11 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
             <div className="alert ok" style={{ marginTop: 8 }}>
               <span>✓</span>
               <div>
-                <b>{qayta.fish}</b> uchun yangi tashrif ochiladi — yangi yozuv yaratilmaydi,
-                tarixi saqlanadi.{' '}
+                <b>{qayta.fish}</b> uchun yangi tashrif ochiladi, tarixi saqlanadi. Maʼlumotlari
+                formaga toʻldirildi — oʻzgargani boʻlsa shu yerda tuzating, kartasi ham yangilanadi.
+                {telOzgardi && <><br />Telefoni almashadi: {qayta.telefon} → <b>{v.telefon}</b></>}{' '}
                 <button type="button" className="btn sm" style={{ marginLeft: 6 }}
-                  onClick={() => setQayta(null)}>Bekor</button>
+                  onClick={qaytaBekor}>Bekor</button>
               </div>
             </div>
           )}
@@ -1025,7 +1111,7 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
           <label htmlFor="chet">Fuqaroligi</label>
           <select id="chet" value={v.chet_el ? '1' : '0'} onChange={(e) =>
             /* boshqa roʻyxatga oʻtdi — eski joy nomi qolib ketmasin */
-            setV((p) => ({ ...p, chet_el: e.target.value === '1', viloyat: '', tuman: '' }))}>
+            setV((p) => ({ ...p, chet_el: e.target.value === '1', davlat: '', viloyat: '', tuman: '' }))}>
             <option value="0">Oʻzbekiston</option>
             <option value="1">Chet el fuqarosi</option>
           </select>
@@ -1069,7 +1155,7 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
           <div className="hint">Kiritilsa yoshi oʻzi hisoblanadi.</div>
         </div>
 
-        <Hudud id="yb" chet_el={v.chet_el} viloyat={v.viloyat} tuman={v.tuman}
+        <Hudud id="yb" chet_el={v.chet_el} davlat={v.davlat} viloyat={v.viloyat} tuman={v.tuman}
           ozgar={(x) => setV((p) => ({ ...p, ...x }))} />
 
         <div className="field">
@@ -1133,7 +1219,15 @@ function YangiBemor({ ref_, boshJoylar, can, yop, tugadi, ochBemor, boshKoyka, b
           <label htmlFor="tash">Kasallik tashxisi</label>
           <input id="tash" value={v.tashxis} onChange={(e) => set('tashxis', e.target.value)}
             placeholder="Bel ogʻrigʻi, osteoxondroz" />
-          <div className="hint">Kasallik varaqasiga bosilib chiqadi. Keyin oʻzgartirsa boʻladi.</div>
+          <div className="hint">
+            {eskiTashxis && v.tashxis === eskiTashxis.tashxis
+              ? <b>Oldingi tashrifidan olindi ({sana(eskiTashxis.kirish_sana)}) — tekshiring, kerak boʻlsa oʻzgartiring.</b>
+              : eskiTashxis
+                ? <>Oldingi tashrifida ({sana(eskiTashxis.kirish_sana)}): <b>{eskiTashxis.tashxis}</b>{' '}
+                  <button type="button" className="matn"
+                    onClick={() => set('tashxis', eskiTashxis.tashxis)}>shuni qoʻyish</button></>
+                : 'Kasallik varaqasiga bosilib chiqadi. Keyin oʻzgartirsa boʻladi.'}
+          </div>
         </div>
 
         {/* Oldindan toʻlov — kassa ishi. Registrator pulga tegmaydi. */}
@@ -1273,7 +1367,8 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
        ortiqcha    — chiqib ketgan bemorda: hisob muzlagan,
                      farq rostdan bemorniki, qaytarilishi kerak.
        qaytariladi — yotgan bemorda: BUGUN ketsa qancha qaytishi.
-                     Ogohlantirish emas, chiqarish oynasidagi raqam. */
+                     Ogohlantirish emas, faqat tavsiya. Qaytarish va
+                     chiqarish — ikki alohida amal (44). */
   const farq = Math.max(0, (Number(y.tolangan) || 0) - (Number(y.umumiy) || 0))
   const ortiqcha = faol ? 0 : farq
   const qaytariladi = faol ? farq : 0
@@ -1286,9 +1381,13 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
   /* Butunlay oʻchirish — toʻlovlari bilan. Ikki bosqichli tasdiq:
      avval tugma bosiladi, keyin ogohlantirish chiqadi. */
   const [butunlay, setButunlay] = useState(false)
-  /* Chiqarish tasdig'i: pul qaytariladigan bo'lsa ochiladi */
+  /* Chiqarish tasdig'i: bemorda qaytmagan pul qolsa ochiladi */
   const [chiqarOchiq, setChiqarOchiq] = useState(false)
-  const [chusuli, setChusuli] = useState('naqd')
+  /* Toʻlov boʻlimi darhol qaytarish formasi bilan ochilsin */
+  const [qaytarOch, setQaytarOch] = useState(0)
+  const qaytarishgaOt = () => { setPanel(null); setChiqarOchiq(false); setQaytarOch((n) => n + 1); setTab('tolov') }
+  /* "Amallar" dan ochilgan forma: null | 'chegirma' | 'dam' | 'ayir' | 'ketgan' */
+  const [panel, setPanel] = useState(null)
 
   useEffect(() => {
     if (!y.hamroh_soni) return
@@ -1351,7 +1450,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
   const qolganKun = y.toxtagan_kun == null ? 0 : Math.max(0, (kursKun || 0) - Number(y.toxtagan_kun))
 
   function panelOch(tur, kun = 0) {
-    setXato('')
+    setXato(''); setPanel(null)
     setDamSana(bugun())
     setDamTugash(qoshKun(bugun(), 2))
     setKursReja(qoshKun(bugun(), kun))
@@ -1379,52 +1478,17 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
       : `${y.fish}: dam olish rejasi bekor qilindi.`)
   }
 
-  async function chiqar() {
-    /* Pul qaytariladigan bo'lsa oddiy chiqarish ishlamaydi (baza ham
-       ruxsat bermaydi) — kassirdan tasdiq so'raymiz. */
-    if (qaytariladi > 0) { setXato(''); setChiqarOchiq(true); return }
-    setXato(''); setBand(true)
+  /* CHIQARISH — pul qaytarmaydi (44_qaytarish_va_sana.sql). Bemorda
+     qaytmagan pul qolayotgan boʻlsa avval shuni aytib, tasdiq soʻraymiz. */
+  async function chiqar(tasdiq = false) {
+    setXato(''); setPanel(null)
+    if (qaytariladi > 0 && !tasdiq) return setChiqarOchiq(true)
+    setBand(true)
     const { error } = await amal.bemorChiqar(y.yotqizish_id)
     setBand(false)
     if (error) return setXato(xatoMatni(error))
-    tugadi(`${y.fish} chiqarildi.`)
-  }
-
-  /* CHIQARISH VA PULNI QAYTARISH — bitta amalda.
-     Bazada bitta tranzaksiya: bemor chiqadi, hisob muzlaydi,
-     ortiqcha pul qaytariladi va tilxat raqami qaytadi. */
-  async function chiqarVaQaytar() {
-    setXato(''); setBand(true)
-    const { data, error } = await amal.chiqarQaytarib(y.yotqizish_id, chusuli)
-    setBand(false)
-    if (error) return setXato(xatoMatni(error))
-    const r = (data || [])[0]
-    const s = Number(r?.qaytarildi) || 0
-    setChiqarOchiq(false)
-    /* Tilxat darhol printerga — bemor imzo chekib pulni oladi */
-    if (r?.tolov_id) {
-      const { data: c } = await db.chek(r.tolov_id)
-      const ch = (c || [])[0]
-      if (ch) chopEt({
-        html: chekHtml(ch), css: chekCss,
-        sarlavha: `Tilxat ${ch.chek_raqam}`
-      })
-    }
-    tugadi(s > 0
-      ? `${y.fish} chiqarildi. ${som(s)} qaytarildi${r?.chek_raqam ? `, tilxat ${r.chek_raqam}` : ''}.`
-      : `${y.fish} chiqarildi.`)
-  }
-
-  /* Super admin: pul bemorga qaytarilmaydi, xizmat hisobiga o'tadi.
-     Hisob ko'tariladi, sabab yozuvda qoladi — hisob-kitob yopiladi. */
-  async function chiqarQaytarmasdan() {
-    if (!sabab.trim()) return setXato('Sababni yozing — pul bemorga qaytarilmayapti.')
-    setXato(''); setBand(true)
-    const { data, error } = await amal.chiqarOrtiqchaBilan(y.yotqizish_id, sabab.trim())
-    setBand(false)
-    if (error) return setXato(xatoMatni(error))
-    setQaytarmasdan(false); setChiqarOchiq(false)
-    tugadi(`${y.fish} chiqarildi. ${som(data ?? qaytariladi)} xizmat hisobiga oʻtkazildi.`)
+    tugadi(`${y.fish} chiqarildi.`
+      + (qaytariladi > 0 ? ` ${som(qaytariladi)} qaytarilishi kerak — kartasidan qaytariladi.` : ''))
   }
 
   /* Chiqib ketgan bemorda ortiqcha qolgan bo'lsa — faqat hisobni yopamiz */
@@ -1468,6 +1532,31 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
     tugadi(r?.xabar || `${y.fish} butunlay oʻchirildi.`)
   }
 
+  /* KAM ISHLATILADIGAN AMALLAR — hammasi bitta "Amallar" menyusida.
+     Tanlangani kartaning oʻzida, bitta forma boʻlib ochiladi. */
+  const forma = (tur) => { setXato(''); setChiqarOchiq(false); setDamPanel(null); setTab('malumot'); setPanel(tur) }
+  const kunTuzatsa = faol && ['bemor', 'qarovchi'].includes(y.roli) && y.xonada
+    && can('dam_olish') && y.holat_turi !== 'dam_olish'
+  const guruhlar = [
+    { nom: 'Pul', amallar: [
+      ...(can('tolov') && y.holat !== 'bekor' && Number(y.tolangan) > 0
+        ? [{ n: 'Pulni qaytarish', bos: qaytarishgaOt }] : []),
+      ...(faol && rol === 'super_admin'
+        ? [{ n: y.chegirma_turi ? 'Chegirmani oʻzgartirish' : 'Bepul davolash yoki chegirma',
+             bos: () => forma('chegirma') }] : [])
+    ] },
+    { nom: 'Kun va sana', amallar: [
+      ...(faol && can('uzaytir')
+        ? [{ n: 'Muddatni oʻzgartirish', izoh: 'rejadagi chiqish sanasi', bos: () => ochish('uzaytir') }] : []),
+      ...(kunTuzatsa ? [
+        { n: 'Bir kun dam olgan', izoh: 'shu kun dam olish narxida', bos: () => forma('dam') },
+        { n: 'Bir kunni hisobdan ayirish', izoh: 'shu kun uchun pul olinmaydi', bos: () => forma('ayir') }
+      ] : []),
+      ...(rol === 'super_admin' && y.holat === 'chiqdi' && y.xonada
+        ? [{ n: 'Ketgan sanani oʻzgartirish', bos: () => forma('ketgan') }] : [])
+    ] }
+  ]
+
   /* Toʻlov tarixi faqat pulni koʻradiganlarga */
   const TABLAR = [
     { k: 'malumot', n: 'Maʼlumot' },
@@ -1489,29 +1578,30 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
               </button>
             ))}
           </>
-        ) : tab === 'tolov' ? (
-          <button className="btn" onClick={yop}>Yopish</button>
-        ) : faol && (can('uzaytir') || can('chiqar') || can('tolov')) ? (
+        ) : (
           <>
-            {can('uzaytir') && <button className="btn" onClick={() => ochish('uzaytir')}>Muddatni oʻzgartirish</button>}
+            {/* kuzatuvchida amal yoʻq — boʻsh panel qolmasin */}
+            {(tab === 'tolov' || !faol || !(can('uzaytir') || can('chiqar') || can('tolov'))) && (
+              <button className="btn" onClick={yop}>Yopish</button>
+            )}
+            <AmallarMenyu guruhlar={guruhlar} />
             {/* Qarz bo'lsa chiqarish yopiq. Kassirni boshi berk ko'chada
                 qoldirmaslik uchun to'g'ridan-to'g'ri to'lovga o'tkazamiz. */}
-            {can('tolov') && qarz > 0 && (
+            {tab === 'malumot' && faol && can('tolov') && qarz > 0 && (
               <button className="btn pri" onClick={() => setTab('tolov')}>
                 Toʻlov qabul qilish
               </button>
             )}
-            {can('chiqar') && (
-              <button className="btn dan" onClick={chiqar}
+            {tab === 'malumot' && faol && can('chiqar') && (
+              <button className="btn dan" onClick={() => chiqar()}
                 disabled={band || qarz > 0 || chiqarOchiq}
                 title={qarz > 0 ? 'Qarzdorlik mavjud'
-                  : chiqarOchiq ? 'Pastdagi tasdiqni toʻldiring' : undefined}>
-                {band ? '…' : qaytariladi > 0 ? 'Chiqarish va pulni qaytarish' : 'Chiqarish'}
+                  : chiqarOchiq ? 'Tasdiqni toʻldiring' : undefined}>
+                {band ? '…' : 'Chiqarish'}
               </button>
             )}
           </>
-        ) : /* kuzatuvchida amal yo'q — bo'sh panel qolmasin */
-          <button className="btn" onClick={yop}>Yopish</button>
+        )
       }>
 
       <div className="karta-bosh">
@@ -1532,6 +1622,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
           {faol && y.holat_turi === 'dam_olish' && (
             <span className="pill partial">Dam olmoqda</span>
           )}
+          <ChegirmaPill y={y} />
           <HolatPill y={y} />
         </div>
       </div>
@@ -1539,7 +1630,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
       <div className="tablar">
         {TABLAR.map((t) => (
           <button key={t.k} className={`tab${tab === t.k ? ' on' : ''}`}
-            onClick={() => setTab(t.k)}>{t.n}</button>
+            onClick={() => { setQaytarOch(0); setPanel(null); setTab(t.k) }}>{t.n}</button>
         ))}
       </div>
 
@@ -1548,7 +1639,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
       {tab === 'karta' && (
         <KartaTab y={y} tomon={tomon} setTomon={setTomon} chop={kartaChop} />
       )}
-      {tab === 'tolov' && <TolovTab y={y} can={can} kursKun={kursKun} yangila={yangila || tugadi} />}
+      {tab === 'tolov' && <TolovTab key={qaytarOch} y={y} can={can} kursKun={kursKun} qaytarOch={qaytarOch} yangila={yangila || tugadi} />}
 
       {tab === 'malumot' && <>
       <dl className="dl">
@@ -1566,7 +1657,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
               {sana(y.haqiqiy_chiqish)}
               {y.reja_farqi < 0 && <span className="pill booked" style={{ marginLeft: 8 }}>
                 {Math.abs(y.reja_farqi)} kun erta</span>}
-              <KetganSana y={y} admin={rol === 'super_admin'} pul={can('pul')} yangila={yangila} />
+              <KetganSana y={y} ochiq={panel === 'ketgan'} yop={() => setPanel(null)} pul={can('pul')} yangila={yangila} />
             </dd>
           </>
         )}
@@ -1596,6 +1687,10 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
               {som(qarz)}</b></div>
           )}
         </div>
+      )}
+      {can('pul') && <ChegirmaSatr y={y} />}
+      {panel === 'chegirma' && (
+        <ChegirmaForma y={y} kursToliq={kursToliq(y, kursKun)} yop={() => setPanel(null)} yangila={yangila} />
       )}
       {can('pul') && faol && y.xonada && Number(y.umumiy) < kursJami(y, kursKun) && (
         <div className="hint" style={{ marginTop: 8 }}>
@@ -1717,7 +1812,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
           ))}
 
           {damPanel === null && y.holat_turi !== 'dam_olish' && (
-            <DamKunlari y={y} yangila={yangila} />
+            <DamKunlari y={y} ochiq={panel === 'dam' || panel === 'ayir' ? panel : null} setOchiq={setPanel} yangila={yangila} />
           )}
 
           {/* ---- DAM OLISHGA: qachondan va qachongacha ---- */}
@@ -1858,85 +1953,35 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
         </div>
       )}
 
-      {/* ---------- ERTA KETYAPTI: chiqarishda pul qaytariladi ----------
+      {/* ---------- OLDINDAN TOʻLANGAN PUL BOR ----------
           Bu ogohlantirish emas — oldindan toʻlov normal holat.
           Faqat "bugun ketsa shuncha qaytadi" deb aytib turadi. */}
       {can('pul') && faol && qaytariladi > 0 && (
         <div className="alert info" style={{ marginTop: 14, display: 'block' }}>
-          <b>Bemor bugun ketsa {som(qaytariladi)} qaytariladi.</b>
-          <p className="muted" style={{ margin: '4px 0 0' }}>
-            Oldindan {som(y.tolangan)} toʻlangan, bugungi hisob {som(y.umumiy)}.
-            Erta ketgani uchun hisob kamayadi, farqi bemorniki — u chiqarish
-            paytida kassadan qaytariladi va tilxat chiqadi.
-          </p>
+          Bemor bugun ketsa <b>{som(qaytariladi)}</b> qaytariladi.
 
-          {can('chiqar') && !chiqarOchiq && (
-            <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn pri sm" onClick={() => setChiqarOchiq(true)}>
-                Chiqarish va pulni qaytarish
-              </button>
-            </div>
-          )}
-
-          {/* Tasdiq: kassir pulni qanday qaytarayotganini belgilaydi */}
+          {/* Tasdiq: bemor ketadi, puli hali qaytarilmagan */}
           {chiqarOchiq && can('chiqar') && (
             <div className="tolov-forma" style={{ marginTop: 12 }}>
-              <div className="pul" style={{ marginTop: 0, marginBottom: 10 }}>
-                <div><span>Yakuniy hisob</span><b className="num">{som(y.umumiy)}</b></div>
-                <div><span>Toʻlangan</span>
-                  <b className="num" style={{ color: 'var(--free)' }}>{som(y.tolangan)}</b></div>
-                <div><span>Qaytariladi</span>
-                  <b className="num" style={{ color: 'var(--partial)' }}>{som(qaytariladi)}</b></div>
-              </div>
-              <div className="field">
-                <label htmlFor="chu">Pul qanday qaytariladi</label>
-                <select id="chu" value={chusuli} onChange={(e) => setChusuli(e.target.value)}
-                  disabled={band}>
-                  <option value="naqd">Naqd</option>
-                  <option value="karta">Plastik karta</option>
-                  <option value="otkazma">Oʻtkazma</option>
-                </select>
-                <div className="hint">
-                  Bemor chiqariladi va {som(qaytariladi)} oʻsha zahoti qaytariladi —
-                  ikkalasi bitta amalda. Tilxat printerga chiqadi, bemor imzo chekadi.
-                </div>
-              </div>
+              <b>Pul qaytarilmagan — baribir chiqarilsinmi?</b>
+              <p className="muted" style={{ margin: '4px 0 0' }}>
+                Chiqarish pulni qaytarmaydi. {som(qaytariladi)} “qaytarilishi kerak” boʻlib
+                bemor kartasida qoladi, keyin ham qaytarsa boʻladi.
+              </p>
               <div className="row" style={{ marginTop: 10 }}>
                 <button className="btn sm" onClick={() => setChiqarOchiq(false)} disabled={band}>
                   Bekor
                 </button>
-                {rol === 'super_admin' && !qaytarmasdan && (
-                  <button className="btn sm" onClick={() => setQaytarmasdan(true)} disabled={band}>
-                    Qaytarmasdan chiqarish
+                <span className="sp" />
+                {can('tolov') && (
+                  <button className="btn sm" onClick={qaytarishgaOt} disabled={band}>
+                    Avval pulni qaytarish
                   </button>
                 )}
-                <span className="sp" />
-                <button className="btn pri sm" onClick={chiqarVaQaytar} disabled={band}>
-                  {band ? '…' : `Chiqarish va ${som(qaytariladi)} qaytarish`}
+                <button className="btn dan sm" onClick={() => chiqar(true)} disabled={band}>
+                  {band ? '…' : 'Chiqarish'}
                 </button>
               </div>
-
-              {/* Pul bemorga berilmaydi — xizmat hisobiga oʻtadi */}
-              {qaytarmasdan && rol === 'super_admin' && (
-                <div className="field" style={{ marginTop: 12 }}>
-                  <label htmlFor="qsab">Nega qaytarilmaydi?</label>
-                  <input id="qsab" value={sabab} onChange={(e) => setSabab(e.target.value)}
-                    placeholder="masalan: bemor qaytarib olishdan bosh tortdi" disabled={band} />
-                  <div className="hint">
-                    {som(qaytariladi)} xizmat hisobiga oʻtkaziladi — kassadan pul
-                    chiqmaydi, sabab bemor yozuvida qoladi.
-                  </div>
-                  <div className="row" style={{ marginTop: 10 }}>
-                    <button className="btn sm" onClick={() => setQaytarmasdan(false)} disabled={band}>
-                      Bekor
-                    </button>
-                    <span className="sp" />
-                    <button className="btn dan sm" onClick={chiqarQaytarmasdan} disabled={band}>
-                      {band ? '…' : 'Qaytarmasdan chiqarish'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -1951,7 +1996,7 @@ function BemorKarta({ y, rol, can, kursKun, ochish, yop, tugadi, yangila }) {
           </p>
           {can('tolov') && (
             <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn pri sm" onClick={() => setTab('tolov')}>
+              <button className="btn pri sm" onClick={qaytarishgaOt}>
                 Pulni qaytarish
               </button>
               {rol === 'super_admin' && !qaytarmasdan && (
@@ -2283,18 +2328,21 @@ function KelganVaqti({ y, can, faol, yangila }) {
 /* ---------- KETGAN SANANI TUZATISH (42_mijoz_talablari_2.sql) ----------
    Faqat Admin. Hisob yangi vaqt boʻyicha qayta sanaladi, sabab shart.
    Kim, qachon va nega oʻzgartirgani hammaga koʻrinib turadi. */
-function KetganSana({ y, admin, pul, yangila }) {
+function KetganSana({ y, ochiq, yop, pul, yangila }) {
   const eski = useMemo(() => {
     const d = new Date(y.haqiqiy_chiqish_vaqt)
     const m = new Date(d.getTime() + 5 * 3600000).toISOString()   // Toshkent vaqti
     return { kun: m.slice(0, 10), soat: m.slice(11, 16) }
   }, [y.haqiqiy_chiqish_vaqt])
   const [tarix, setTarix] = useState([])
-  const [ochiq, setOchiq] = useState(false)
   const [kun, setKun] = useState(eski.kun)
   const [soat, setSoat] = useState(eski.soat)
   const [sabab, setSabab] = useState('')
   const [hisob, setHisob] = useState(null)
+  /* 44: eski yozuvda oʻsha kunlarning narxi saqlanmagan boʻlsa baza
+     hisobni oʻzi chiqarolmaydi — shunda Admin qoʻlda yozadi */
+  const [qolda, setQolda] = useState(false)
+  const [qhisob, setQhisob] = useState('')
   const [band, setBand] = useState(false)
   const [xato, setXato] = useState('')
   const vaqt = `${kun}T${soat}:00+05:00`
@@ -2306,15 +2354,21 @@ function KetganSana({ y, admin, pul, yangila }) {
     return () => { bekor = true }
   }, [y.yotqizish_id, y.haqiqiy_chiqish_vaqt])
 
+  /* menyudan har ochilganda — hozirgi sana bilan boshlanadi */
+  useEffect(() => {
+    if (ochiq) { setKun(eski.kun); setSoat(eski.soat); setSabab(''); setXato('') }
+  }, [ochiq]) // eslint-disable-line react-hooks/exhaustive-deps
+
   /* yangi hisobni saqlashdan OLDIN koʻrsatamiz */
   useEffect(() => {
-    setHisob(null); setXato('')
+    setHisob(null); setXato(''); setQolda(false); setQhisob('')
     if (!ochiq || !ozgardi || !kun || !soat) return
     let bekor = false
     const t = setTimeout(async () => {
       const { data, error } = await db.chiqishHisobi(y.yotqizish_id, vaqt)
       if (bekor) return
-      if (error) setXato(xatoMatni(error))
+      if (error?.hint === 'qolda') setQolda(true)
+      else if (error) setXato(xatoMatni(error))
       else setHisob((data || [])[0] || null)
     }, 300)
     return () => { bekor = true; clearTimeout(t) }
@@ -2323,30 +2377,28 @@ function KetganSana({ y, admin, pul, yangila }) {
   async function saqla() {
     if (!sabab.trim()) return setXato('Sababini yozing.')
     setXato(''); setBand(true)
-    const { data, error } = await amal.chiqishTuzat(y.yotqizish_id, vaqt, sabab.trim())
+    const { data, error } = await amal.chiqishTuzat(y.yotqizish_id, vaqt, sabab.trim(),
+      qolda ? Number(qhisob) : null)
     setBand(false)
     if (error) return setXato(xatoMatni(error))
     const r = (data || [])[0]
-    setOchiq(false); setSabab('')
+    yop()
     yangila(`Ketgan sana tuzatildi. Hisob: ${som(r.eski_hisob)} → ${som(r.yangi_hisob)}.`
       + (Number(r.yangi_qarz) > 0 ? ` Qarz: ${som(r.yangi_qarz)}.` : '')
       + (Number(r.qaytariladi) > 0 ? ` Qaytariladi: ${som(r.qaytariladi)}.` : ''))
   }
 
-  const farq = hisob ? Number(hisob.yangi_hisob) - Number(y.tolangan) : 0
+  const yangiHisob = hisob ? Number(hisob.yangi_hisob)
+    : qolda && qhisob !== '' && Number(qhisob) >= 0 ? chegirmali(y, Number(qhisob)) : null
+  const farq = yangiHisob != null ? yangiHisob - Number(y.tolangan) : 0
   return (
     <>
-      {admin && y.holat === 'chiqdi' && y.xonada && !ochiq && (
-        <button className="matn" style={{ marginLeft: 8 }} onClick={() => {
-          setKun(eski.kun); setSoat(eski.soat); setXato(''); setOchiq(true)
-        }}>oʻzgartirish</button>
-      )}
       {ochiq && (
         <div className="tolov-forma">
           <div className="grid2">
             <div className="field">
               <label htmlFor="ks-k">Ketgan sanasi</label>
-              <input id="ks-k" type="date" value={kun} max={bugun()} min={y.davr_boshi || y.kirish_sana}
+              <input id="ks-k" type="date" value={kun} max={bugun()} min={y.kirish_sana}
                 onChange={(e) => setKun(e.target.value)} />
             </div>
             <div className="field">
@@ -2359,9 +2411,21 @@ function KetganSana({ y, admin, pul, yangila }) {
             <input id="ks-i" value={sabab} onChange={(e) => setSabab(e.target.value)}
               placeholder="masalan: chiqarish bir kun kech bosilgan" />
           </div>
-          {hisob && (
+          {qolda && (
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="ks-h">Yangi hisob (qoʻlda)</label>
+              <input id="ks-h" type="number" min="0" value={qhisob}
+                onChange={(e) => setQhisob(e.target.value)} placeholder="0" />
+              <div className="hint">
+                Bu sana uchun hisobni dastur oʻzi chiqarolmaydi: oʻsha kunlarning narxi
+                saqlanmagan yoki hisob qoʻlda tuzatilgan. Umumiy summani oʻzingiz yozing
+                {y.chegirma_turi ? ' (chegirmasiz, toʻliq — chegirmani dastur ayiradi)' : ''}.
+              </div>
+            </div>
+          )}
+          {yangiHisob != null && (
             <div className="hint">
-              Hisob: {som(hisob.eski_hisob)} → <b>{som(hisob.yangi_hisob)}</b>.{' '}
+              Hisob: {som(y.umumiy)} → <b>{som(yangiHisob)}</b>.{' '}
               {farq > 0 ? `Bemorda ${som(farq)} qarz chiqadi.`
                 : farq < 0 ? `Bemorga ${som(-farq)} qaytarilishi kerak boʻladi.`
                 : 'Qarz ham, qaytarish ham yoʻq.'}
@@ -2369,10 +2433,10 @@ function KetganSana({ y, admin, pul, yangila }) {
           )}
           {xato && <div className="hint" style={{ color: 'var(--full)' }}>{xato}</div>}
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn pri sm" onClick={saqla} disabled={band || !hisob}>
+            <button className="btn pri sm" onClick={saqla} disabled={band || yangiHisob == null}>
               {band ? '…' : 'Saqlash'}
             </button>
-            <button className="btn sm" onClick={() => setOchiq(false)} disabled={band}>Bekor</button>
+            <button className="btn sm" onClick={yop} disabled={band}>Bekor</button>
           </div>
         </div>
       )}
@@ -2388,24 +2452,35 @@ function KetganSana({ y, admin, pul, yangila }) {
 }
 
 /* ============================================================
-   OʻTIB KETGAN DAM OLISH KUNLARI (40_mijoz_talablari.sql)
+   BUGUNGI YOKI OʻTIB KETGAN DAM OLISH KUNLARI
+   (40_mijoz_talablari.sql, bugun — 44_qaytarish_va_sana.sql)
    Dastur davolanish deb hisoblagan, aslida bemor dam olgan kun.
    Kurs davom etaveradi: oʻsha kun davolanishdan chiqib, kunlik
    dam olish narxiga oʻtadi.
    ============================================================ */
-function DamKunlari({ y, yangila }) {
-  const kecha = qoshKun(bugun(), -1)
+function DamKunlari({ y, ochiq, setOchiq, yangila }) {
   const [royxat, setRoyxat] = useState([])
-  /* null | 'dam' — dam olgan kun | 'ayir' — kun hisobdan ayiriladi (42) */
-  const [ochiq, setOchiq] = useState(null)
+  /* 45: ayrilgan kun puli. id → { puli, qaytarilgan } */
+  const [pullar, setPullar] = useState({})
+  const [qayt, setQayt] = useState(null)      // qaytarish formasi: { id, sana, puli, summa, usuli }
+  /* ochiq — "Amallar" menyusidan: null | 'dam' — dam olgan kun |
+     'ayir' — kun hisobdan ayiriladi (42) */
+  const formaJoyi = useRef(null)
   const [sabab, setSabab] = useState('')
-  const [kun, setKun] = useState(kecha)
+  const [kun, setKun] = useState(bugun())
   const [band, setBand] = useState(false)
   const [xato, setXato] = useState('')
 
   const yukla = useCallback(async () => {
-    const { data } = await db.damKunlari(y.yotqizish_id)
-    setRoyxat(data || [])
+    const [{ data }, m] = await Promise.all([
+      db.damKunlari(y.yotqizish_id), db.minusKunlar(y.yotqizish_id)
+    ])
+    const p = {}
+    ;(m.data || []).forEach((r) => {
+      p[r.id] = { puli: Number(r.puli) || 0, qaytarilgan: Number(r.qaytarilgan) || 0 }
+    })
+    setRoyxat(data || []); setPullar(p)
+    return { kunlar: data || [], p }
   }, [y.yotqizish_id])
   useEffect(() => { yukla() }, [yukla])
 
@@ -2414,42 +2489,112 @@ function DamKunlari({ y, yangila }) {
     const { data, error } = await sorov
     setBand(false)
     if (error) return setXato(xatoMatni(error))
-    setOchiq(null); setSabab('')
-    yukla()
-    if (yangila) yangila(typeof xabar === 'function' ? xabar((data || [])[0]) : xabar)
+    setOchiq(null); setSabab(''); setQayt(null)
+    const yangi = await yukla()
+    if (yangila) yangila(typeof xabar === 'function' ? xabar((data || [])[0], yangi) : xabar)
   }
 
-  if (y.kirish_sana > kecha) return null      // hali oʻtgan kuni yoʻq
+  useEffect(() => {
+    if (!ochiq) return
+    setXato(''); setKun(bugun()); setSabab(''); setQayt(null)
+    formaJoyi.current?.scrollIntoView({ block: 'center' })
+  }, [ochiq])
+
+  const qaytOch = (d, puli) => {
+    setXato(''); setOchiq(null)
+    setQayt({ id: d.id, sana: d.sana, puli, summa: String(puli), usuli: 'naqd' })
+  }
+
+  /* Kun ayrildi — puli boʻlsa qaytarish formasi darhol ochiladi */
+  const ayirildi = (r, { kunlar, p }) => {
+    const d = kunlar.find((x) => x.sana === kun)
+    const puli = (d && p[d.id]?.puli) || 0
+    const bosh = `${sana(kun)} hisobdan ayirildi. `
+    if (Number(r?.yangi_hisob) === Number(y.umumiy))
+      return bosh + (y.chegirma_turi === 'bepul' ? 'Bemor bepul davolanadi — hisob oʻzgarmadi.'
+        : 'Hisob oʻzgarmadi: bemor toʻliq kursni allaqachon yotib boʻlgan.')
+    if (puli > 0) { qaytOch(d, puli); return bosh + `Mijozga ${som(puli)} qaytariladi.` }
+    return bosh + `Yangi hisob: ${som(r?.yangi_hisob)}. Ortiqcha toʻlangan puli yoʻq — qaytarilmaydi.`
+  }
+
+  async function pulQaytar() {
+    const s = Number(qayt.summa) || 0
+    if (!(s > 0) || s > qayt.puli) return setXato(`Bu kun uchun koʻpi bilan ${som(qayt.puli)} qaytariladi.`)
+    setXato(''); setBand(true)
+    const { data, error } = await amal.minusKunQaytar(qayt.id, qayt.usuli, s)
+    setBand(false)
+    if (error) return setXato(xatoMatni(error))
+    const r = (data || [])[0]
+    const kunMatni = sana(qayt.sana)
+    setQayt(null)
+    await yukla()
+    /* Tilxat darhol printerga — mijoz imzo chekib pulni oladi */
+    const ch = r?.tolov_id ? await chekBos(r.tolov_id) : ''
+    if (ch) setXato(ch)
+    if (yangila) yangila(`${kunMatni} kuni uchun ${som(s)} qaytarildi. Tilxat ${r?.chek_raqam || ''}.`)
+  }
+
   return (
-    <div style={{ marginTop: 10 }}>
+    <div ref={formaJoyi} style={royxat.length || ochiq || xato ? { marginTop: 10 } : undefined}>
       {royxat.map((d) => (
         <div className="row" key={d.id} style={{ marginBottom: 6 }}>
           <span>{sana(d.sana)} — {Number(d.narx) > 0 ? `dam olgan, ${som(d.narx)}`
             : `hisobdan ayirilgan${d.sabab ? ` (${d.sabab})` : ''}`}</span>
+          {pullar[d.id]?.qaytarilgan > 0 &&
+            <span className="pill free num">Puli qaytarilgan: {som(pullar[d.id].qaytarilgan)}</span>}
+          {pullar[d.id]?.puli > 0 && qayt?.id !== d.id && (
+            <button className="matn" disabled={band} onClick={() => qaytOch(d, pullar[d.id].puli)}>
+              pulini qaytarish ({som(pullar[d.id].puli)})
+            </button>
+          )}
           <button className="matn" disabled={band}
-            onClick={() => bajar(amal.damKunBekor(d.id), `${sana(d.sana)} — belgi olindi, hisob qaytarildi.`)}>
+            onClick={() => bajar(amal.damKunBekor(d.id), `${sana(d.sana)} — belgi olindi, hisob yana shu kunga oshdi.`
+              + (pullar[d.id]?.qaytarilgan > 0
+                ? ` Diqqat: bu kun uchun ${som(pullar[d.id].qaytarilgan)} qaytarilgan edi — qarz chiqsa, mijozdan qayta olinadi.`
+                : ''))}>
             bekor qilish
           </button>
         </div>
       ))}
-      {!ochiq ? (
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn sm" onClick={() => { setXato(''); setKun(kecha); setOchiq('dam') }}>
-            Oʻtgan kunni dam olish deb belgilash
-          </button>
-          <button className="btn sm" onClick={() => { setXato(''); setKun(kecha); setOchiq('ayir') }}>
-            −1 kun: hisobdan ayirish
-          </button>
+      {qayt && (
+        <div className="tolov-forma" style={{ marginBottom: 10 }}>
+          <b>{sana(qayt.sana)} — ayrilgan kun pulini qaytarish</b>
+          <div className="grid2" style={{ marginTop: 10 }}>
+            <div className="field">
+              <label htmlFor="mk-s">Mijozga qaytariladi</label>
+              <input id="mk-s" type="number" min="1" max={qayt.puli} value={qayt.summa}
+                onChange={(e) => setQayt((q) => ({ ...q, summa: e.target.value }))} />
+              <div className="hint">Bir kunlik narx boʻyicha: {som(qayt.puli)}</div>
+            </div>
+            <div className="field">
+              <label htmlFor="mk-u">Qanday qaytarildi</label>
+              <select id="mk-u" value={qayt.usuli}
+                onChange={(e) => setQayt((q) => ({ ...q, usuli: e.target.value }))}>
+                <option value="naqd">Naqd</option>
+                <option value="karta">Plastik karta</option>
+                <option value="otkazma">Oʻtkazma</option>
+              </select>
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="btn sm" disabled={band} onClick={() => setQayt(null)}>Keyinroq</button>
+            <span className="sp" />
+            <button className="btn pri sm" disabled={band} onClick={pulQaytar}>
+              {band ? '…' : 'Pulni berish va tilxat chiqarish'}
+            </button>
+          </div>
         </div>
-      ) : (
+      )}
+      {!qayt && ochiq && (
         <div className="tolov-forma">
           <div className="field">
             <label htmlFor="dk">{ochiq === 'ayir' ? 'Qaysi kun hisobdan ayiriladi' : 'Qaysi kuni dam olgan'}</label>
-            <input id="dk" type="date" value={kun} min={y.kirish_sana} max={kecha}
+            <input id="dk" type="date" value={kun} min={y.kirish_sana} max={bugun()}
               onChange={(e) => setKun(e.target.value)} />
             <div className="hint">
+              Bugun yoki oʻtgan kunlardan biri.{' '}
               {ochiq === 'ayir'
-                ? 'Shu kun uchun umuman pul olinmaydi. Kurs davom etadi, qolgan kunlari kamaymaydi.'
+                ? 'Shu kun uchun pul olinmaydi, oldindan toʻlangan boʻlsa — puli mijozga qaytariladi. Kurs davom etadi, qolgan kunlari kamaymaydi.'
                 : 'Shu kun davolanish hisobidan chiqadi va kunlik dam olish narxida hisoblanadi. Kurs davom etadi, qolgan kunlari kamaymaydi.'}
             </div>
           </div>
@@ -2463,10 +2608,7 @@ function DamKunlari({ y, yangila }) {
           <div className="row">
             <button className="btn pri sm" disabled={band || !kun || (ochiq === 'ayir' && !sabab.trim())}
               onClick={() => ochiq === 'ayir'
-                ? bajar(amal.kunAyir(y.yotqizish_id, kun, sabab.trim()), (r) =>
-                    `${sana(kun)} hisobdan ayirildi. ` + (Number(r?.yangi_hisob) === Number(y.umumiy)
-                      ? 'Hisob oʻzgarmadi: bemor toʻliq kursni allaqachon yotib boʻlgan.'
-                      : `Yangi hisob: ${som(r?.yangi_hisob)}.`))
+                ? bajar(amal.kunAyir(y.yotqizish_id, kun, sabab.trim()), ayirildi)
                 : bajar(amal.damKunBelgila(y.yotqizish_id, kun),
                     `${sana(kun)} — dam olish kuni deb belgilandi, hisob yangilandi.`)}>
               {band ? '…' : ochiq === 'ayir' ? 'Ayirish' : 'Belgilash'}
@@ -2617,7 +2759,7 @@ function UsulTuzat({ t, tugadi }) {
   )
 }
 
-function TolovTab({ y, can, kursKun, yangila }) {
+function TolovTab({ y, can, kursKun, qaytarOch, yangila }) {
   const [royxat, setRoyxat] = useState(null)
   const [xato, setXato] = useState('')
   const [band, setBand] = useState(false)
@@ -2633,8 +2775,8 @@ function TolovTab({ y, can, kursKun, yangila }) {
   const hisob = Number(y.umumiy) || 0
   const faol = y.holat === 'yotmoqda'
   /* Yotgan bemorda oldindan to'lov ortiqcha emas — u kursni yotib
-     o'taydi. Pul faqat chiqarish paytida qaytariladi (bemor
-     kartasidagi "Chiqarish va pulni qaytarish"). */
+     o'taydi. Farq — faqat tavsiya: qaytariladigan summani kassir
+     o'zi yozadi, bemor chiqarilmaydi (44_qaytarish_va_sana.sql). */
   const farq = Math.max(0, pul.tolangan - hisob)
   const ortiqcha = faol ? 0 : farq
   const qaytariladi = faol ? farq : 0
@@ -2643,10 +2785,12 @@ function TolovTab({ y, can, kursKun, yangila }) {
   const [sarlavha, setSarlavha] = useState('')
 
   /* Qaytarish formasi */
-  const [qochiq, setQochiq] = useState(false)
-  const [qsumma, setQsumma] = useState('')
+  const [qochiq, setQochiq] = useState(!!qaytarOch)
+  const [qsumma, setQsumma] = useState(farq > 0 ? String(farq) : '')
   const [qusuli, setQusuli] = useState('naqd')
   const [qizoh, setQizoh] = useState('')
+  const qson = Number(String(qsumma).replace(/\s/g, '')) || 0
+  const qoshimcha = Math.max(0, qson - farq)      // tavsiyadan qancha koʻp
 
   const yukla = useCallback(async () => {
     const { data, error } = await db.tolovlar({ yotqizish_id: y.yotqizish_id })
@@ -2656,14 +2800,7 @@ function TolovTab({ y, can, kursKun, yangila }) {
 
   useEffect(() => { yukla() }, [yukla])
 
-  async function chekChiqar(tolovId) {
-    setXato('')
-    const { data, error } = await db.chek(tolovId)
-    if (error) return setXato(xatoMatni(error))
-    const c = (data || [])[0]
-    if (!c) return setXato('Chek maʼlumoti topilmadi.')
-    chopEt({ html: chekHtml(c), css: chekCss, sarlavha: `Chek ${c.chek_raqam}` })
-  }
+  const chekChiqar = async (tolovId) => setXato(await chekBos(tolovId))
 
   async function qabulQil() {
     const s = Number(String(summa).replace(/\s/g, ''))
@@ -2687,20 +2824,21 @@ function TolovTab({ y, can, kursKun, yangila }) {
   }
 
   /* PULNI QAYTARISH
-     Bemor hisobdan ortiq toʻlagan boʻlsa (erta ketgan). Bazaga manfiy
+     Summani kassir yozadi, hisoblangani — tavsiya. Bazaga manfiy
      toʻlov tushadi: kassadagi pul kamayadi, tarixda koʻrinib turadi,
-     bemorga esa imzo qoʻyadigan tilxat chiqariladi. */
+     bemorga esa imzo qoʻyadigan tilxat chiqariladi. Bemor chiqarilmaydi. */
   async function qaytar() {
-    const s = Number(String(qsumma).replace(/\s/g, ''))
+    const s = qson
     if (!(s > 0)) return setXato('Qaytariladigan summani kiriting.')
-    if (s > ortiqcha) return setXato(`Koʻpi bilan ${som(ortiqcha)} qaytarish mumkin.`)
+    if (s > pul.tolangan) return setXato(`Bemor jami ${som(pul.tolangan)} toʻlagan — undan koʻp qaytarib boʻlmaydi.`)
+    if (qoshimcha > 0 && !qizoh.trim()) return setXato('Hisoblangan summadan koʻp qaytarilyapti — sababini izohga yozing.')
     setXato(''); setBand(true)
-    const { data, error } = await amal.tolovQaytar(y.yotqizish_id, s, qusuli, qizoh || null)
+    const { data, error } = await amal.tolovQaytar(y.yotqizish_id, s, qusuli, qizoh.trim() || null)
     setBand(false)
     if (error) return setXato(xatoMatni(error))
     const r = (data || [])[0]
     setQochiq(false); setQsumma(''); setQizoh('')
-    setPul((p) => ({ tolangan: p.tolangan - s, qarz: p.qarz }))
+    setPul((p) => ({ tolangan: p.tolangan - s, qarz: Math.max(0, hisob - (p.tolangan - s)) }))
     await yukla()
     /* Tilxat darhol printerga — bemor imzo chekib pulni oladi */
     if (r?.tolov_id) await chekChiqar(r.tolov_id)
@@ -2733,17 +2871,14 @@ function TolovTab({ y, can, kursKun, yangila }) {
         )}
       </div>
 
+      <ChegirmaSatr y={y} />
+
       {xato && <div className="alert err" style={{ margin: '12px 0' }}><span>▲</span><div>{xato}</div></div>}
 
       {/* ---------- OLDINDAN TO'LOV (bemor hali yotibdi) ---------- */}
       {qaytariladi > 0 && (
         <div className="alert info" style={{ margin: '12px 0', display: 'block' }}>
-          <b>Oldindan toʻlangan — bugun ketsa {som(qaytariladi)} qaytariladi.</b>
-          <p className="muted" style={{ margin: '4px 0 0' }}>
-            Bu ortiqcha toʻlov emas: bemor kursni yotib oʻtaydi va hisob har kuni
-            oʻsib boradi. Erta ketsa, farqi chiqarish paytida qaytariladi —
-            “Maʼlumot” boʻlimidagi <b>Chiqarish va pulni qaytarish</b> tugmasi.
-          </p>
+          Oldindan toʻlangan. Bemor bugun ketsa <b>{som(qaytariladi)}</b> qaytariladi.
         </div>
       )}
 
@@ -2762,19 +2897,20 @@ function TolovTab({ y, can, kursKun, yangila }) {
         </div>
       )}
 
-      {can('tolov') && ortiqcha > 0 && (
+      {can('tolov') && y.holat !== 'bekor' && pul.tolangan > 0 && (
         qochiq ? (
           <div className="tolov-forma">
             <div className="grid2">
               <div className="field">
                 <label htmlFor="qs">Qaytariladigan summa</label>
-                <input id="qs" type="number" min="1" max={ortiqcha} value={qsumma}
+                <input id="qs" type="number" min="1" max={pul.tolangan} value={qsumma}
                   onChange={(e) => setQsumma(e.target.value)} placeholder="0" />
                 <div className="hint">
-                  Koʻpi bilan {som(ortiqcha)} ·{' '}
-                  <button className="matn" onClick={() => setQsumma(String(ortiqcha))}>
-                    toʻliq summani qoʻyish
-                  </button>
+                  Hisob boʻyicha tavsiya: {som(farq)}
+                  {farq > 0 && qson !== farq && <> ·{' '}
+                    <button className="matn" onClick={() => setQsumma(String(farq))}>
+                      shuni qoʻyish
+                    </button></>}
                 </div>
               </div>
               <div className="field">
@@ -2787,10 +2923,16 @@ function TolovTab({ y, can, kursKun, yangila }) {
               </div>
             </div>
             <div className="field" style={{ marginTop: 10 }}>
-              <label htmlFor="qi">Izoh</label>
+              <label htmlFor="qi">{qoshimcha > 0 ? 'Izoh (shart)' : 'Izoh'}</label>
               <input id="qi" value={qizoh} onChange={(e) => setQizoh(e.target.value)}
-                placeholder="masalan: rejadan 4 kun erta ketdi" />
+                placeholder="masalan: 3 kun davolandi, 4 kun qarovchi boʻldi" />
             </div>
+            {qoshimcha > 0 && qson <= pul.tolangan && (
+              <div className="alert warn" style={{ marginTop: 10, display: 'block' }}>
+                Hisoblangandan {som(qoshimcha)} koʻp — shu summa bemorga <b>qarz</b> boʻlib yoziladi
+                {faol && ' va u toʻlanmaguncha bemor chiqarilmaydi'}.
+              </div>
+            )}
             <div className="row" style={{ marginTop: 10 }}>
               <button className="btn sm" onClick={() => setQochiq(false)} disabled={band}>Bekor</button>
               <span className="sp" />
@@ -2800,14 +2942,16 @@ function TolovTab({ y, can, kursKun, yangila }) {
             </div>
           </div>
         ) : (
-          <button className="btn block pri" style={{ marginTop: 4 }}
-            onClick={() => { setQsumma(String(ortiqcha)); setQochiq(true) }}>
+          /* qaytarilishi shart pul boʻlsagina katta tugma; boshqa payt — "Amallar" da */
+          ortiqcha > 0 && <button className="btn block pri" style={{ marginTop: 14 }}
+            onClick={() => { setQsumma(String(farq)); setQochiq(true) }}>
             Pulni qaytarish — {som(ortiqcha)}
           </button>
         )
       )}
 
-      {can('tolov') && (faol || (y.holat === 'chiqdi' && qarz > 0)) && (
+      {can('tolov') && !(y.chegirma_turi === 'bepul' && qarz === 0)
+        && (faol || (y.holat === 'chiqdi' && qarz > 0)) && (
         ochiq ? (
           <div className="tolov-forma">
             <div className="grid2">
@@ -3028,8 +3172,8 @@ function MalumotTahrir({ y, yop, tugadi }) {
     tugilgan_sana: y.tugilgan_sana || '',
     tugilgan_yil: String(y.tugilgan_sana || y.tugilgan_yil || '').slice(0, 4),
     chet_el: !!y.chet_el,
-    viloyat: y.chet_el ? (y.fuqaroligi || '') : (y.viloyat || ''),
-    tuman: y.tuman || '',
+    davlat: y.chet_el ? (y.fuqaroligi || '') : '',
+    viloyat: y.viloyat || '', tuman: y.tuman || '',
     mahalla: y.mahalla || '', kocha: y.kocha || '',
     uy_raqami: y.uy_raqami || '', kvartira: y.kvartira || ''
   })
@@ -3045,11 +3189,10 @@ function MalumotTahrir({ y, yop, tugadi }) {
       familiya: v.familiya.trim(), ism: v.ism.trim(),
       otasining_ismi: v.otasining_ismi.trim(),
       tugilgan_sana: v.tugilgan_sana || null, tugilgan_yil: v.tugilgan_yil,
-      viloyat: v.chet_el ? (y.viloyat || '') : v.viloyat.trim(),
-      tuman: v.chet_el ? (y.tuman || '') : v.tuman.trim(),
+      viloyat: v.viloyat.trim(), tuman: v.tuman.trim(),
       mahalla: v.mahalla.trim(), kocha: v.kocha.trim(),
       uy_raqami: v.uy_raqami.trim(), kvartira: v.kvartira.trim(),
-      fuqaroligi: v.chet_el ? v.viloyat.trim() : ''
+      fuqaroligi: v.chet_el ? v.davlat.trim() : ''
     })
     setBand(false)
     if (error) return setXato(xatoMatni(error))
@@ -3082,9 +3225,11 @@ function MalumotTahrir({ y, yop, tugadi }) {
           <select id="mt-chet" value={v.chet_el ? '1' : '0'}
             onChange={(e) => {
               const chet = e.target.value === '1'
+              /* boshqa davlatning viloyati qolib ketmasin; asl holiga qaytsa — oʻzi qaytadi */
+              const asl = chet === !!y.chet_el
               setV((p) => ({ ...p, chet_el: chet,
-                viloyat: (chet ? (y.chet_el ? y.fuqaroligi : '') : y.viloyat) || '',
-                tuman: chet ? '' : (y.tuman || '') }))
+                davlat: (chet && y.chet_el && y.fuqaroligi) || '',
+                viloyat: (asl && y.viloyat) || '', tuman: (asl && y.tuman) || '' }))
             }}>
             <option value="0">Oʻzbekiston</option>
             <option value="1">Chet el fuqarosi</option>
@@ -3116,7 +3261,7 @@ function MalumotTahrir({ y, yop, tugadi }) {
             }} />
         </div>
 
-        <Hudud id="mt" chet_el={v.chet_el} viloyat={v.viloyat} tuman={v.tuman}
+        <Hudud id="mt" chet_el={v.chet_el} davlat={v.davlat} viloyat={v.viloyat} tuman={v.tuman}
           ozgar={(x) => setV((p) => ({ ...p, ...x }))} />
 
         <div className="field">
